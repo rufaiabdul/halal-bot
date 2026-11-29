@@ -4,7 +4,7 @@ import threading
 from flask import Flask
 
 # === PUT YOUR NEW TOKEN HERE ===
-BOT_TOKEN = "9220802720:AAGPbHzJGm0ZhJ8lYHxiUSzkKM7GHdiXErg"
+BOT_TOKEN = "9093694939:AAFqK7nkIgHULk-y7bfjqJ65OFL1IcqZafA"
 CHAT_ID = "5769987418"
 
 app = Flask(__name__)
