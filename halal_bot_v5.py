@@ -1,26 +1,24 @@
-import threading, os
-from http.server import BaseHTTPRequestHandler, HTTPServer
-def _keep():
-    class H(BaseHTTPRequestHandler):
-        def do_GET(self):
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(b"Bot is alive")
-        def log_message(self, *a):
-            pass
-    try:
-        HTTPServer(("0.0.0.0", int(os.environ.get("PORT", 10000))), H).serve_forever()
-    except:
-        pass
-threading.Thread(target=_keep, daemon=True).start()
 import requests
 import time
 import threading
-from datetime import datetime
+from flask import Flask
 
-# === PUT YOUR REAL TOKEN AND CHAT ID ===
-BOT_TOKEN = "9093694939:AAFhzjgHLs5SJYGAWsIOMF2RiWPwXl6Pj7g"
+# === PUT YOUR NEW TOKEN HERE ===
+BOT_TOKEN = "9220802720:AAGPbHzJGm0ZhJ8lYHxiUSzkKM7GHdiXErg"
 CHAT_ID = "5769987418"
+
+app = Flask(__name__)
+
+@app.route('/')
+def home():
+    return "Bot is alive!"
+
+def run_web():
+    import os
+    port = int(os.environ.get("PORT", 10000))
+    app.run(host="0.0.0.0", port=port)
+
+threading.Thread(target=run_web, daemon=True).start()
 
 HALAL = {
     "BTC": "✅ Halal - Digital Gold",
@@ -36,9 +34,11 @@ HALAL = {
 
 IDS = {"BTC":"bitcoin","ETH":"ethereum","SOL":"solana","BNB":"binancecoin","XRP":"ripple","ADA":"cardano","DOGE":"dogecoin","PEPE":"pepe","USDT":"tether"}
 
-def send(msg):
+def send(msg, chat_id=None):
+    if chat_id is None:
+        chat_id = CHAT_ID
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-    requests.post(url, json={"chat_id": CHAT_ID, "text": msg})
+    requests.post(url, json={"chat_id": chat_id, "text": msg})
 
 def get_prices():
     ids = ",".join(IDS.values())
@@ -53,10 +53,6 @@ def get_price_text():
         text += f"{sym}: ${price} - {HALAL[sym]}\n"
     return text
 
-def signal(sym):
-    # Simple signal: compare price now vs 1 min ago logic in main loop
-    return "📊 Signal: Watching..."
-
 last_update = 0
 def listen():
     global last_update
@@ -67,17 +63,17 @@ def listen():
             for upd in data.get("result", []):
                 last_update = upd["update_id"]
                 msg = upd.get("message", {})
+                chat_id = msg.get("chat", {}).get("id")
                 text = msg.get("text", "").upper().strip()
                 if text == "/PRICE":
-                    send(get_price_text())
+                    send(get_price_text(), chat_id)
                 elif text.startswith("/HALAL"):
                     parts = text.split()
                     if len(parts) > 1 and parts[1] in HALAL:
-                        send(f"{parts[1]}: {HALAL[parts[1]]}")
+                        send(f"{parts[1]}: {HALAL[parts[1]]}", chat_id)
                     else:
-                        send("Type: /halal BTC\nCoins: BTC ETH SOL BNB XRP ADA DOGE PEPE USDT")
+                        send("Type: /halal BTC\nCoins: BTC ETH SOL BNB XRP ADA DOGE PEPE USDT", chat_id)
                 elif text.startswith("/PROFIT"):
-                    # /profit 1000 BTC
                     try:
                         parts = text.split()
                         amount = float(parts[1])
@@ -85,33 +81,19 @@ def listen():
                         p = get_prices()
                         price = p[IDS[coin]]["usd"]
                         coins_you_get = amount / price
-                        send(f"💰 With ${amount} you get {coins_you_get:.4f} {coin} at ${price}\nIf {coin} goes up 10%, you make ${amount*0.10:.2f} profit InshaAllah")
+                        send(f"💰 With ${amount} you get {coins_you_get:.4f} {coin} at ${price}\nIf {coin} goes up 10%, you make ${amount*0.10:.2f} profit InshaAllah", chat_id)
                     except:
-                        send("Type like: /profit 1000 BTC")
+                        send("Type like: /profit 1000 BTC", chat_id)
                 elif text == "/SIGNAL":
-                    send(get_price_text() + "\n\n📊 SIGNAL: BTC is strong above $59,000. If it stays above, UP trend. If it drops below $58,000, WAIT. This is not financial advice - do your own research.")
+                    send(get_price_text() + "\n\n📊 SIGNAL: BTC is strong above $59,000. If it stays above, UP trend. If it drops below $58,000, WAIT. This is not financial advice - do your own research.", chat_id)
                 elif text == "/START":
-                    send("🤖 Salaam! V5 Commands:\n/price\n/halal BTC\n/profit 1000 BTC\n/signal")
-        except:
-            pass
+                    send("🤖 Salaam! V5 Commands:\n/price\n/halal BTC\n/profit 1000 BTC\n/signal", chat_id)
+        except Exception as e:
+            print("listen error:", e)
         time.sleep(2)
 
 threading.Thread(target=listen, daemon=True).start()
-send("🤖 Halal Bot V5 Started! Try /signal and /profit 1000 BTC")
 
-last = {}
+# Keep alive - main loop
 while True:
-    try:
-        prices = get_prices()
-        for sym, cid in IDS.items():
-            price = prices[cid]["usd"]
-            if cid in last:
-                change = (price - last[cid]) / last[cid] * 100
-                if abs(change) >= 2:
-                    emoji = "🟢 UP" if change > 0 else "🔴 DOWN"
-                    send(f"{emoji} {sym} ${price} ({change:.2f}%)\n{HALAL[sym]}")
-            last[cid] = price
-        print("Checked V5...", datetime.now())
-    except Exception as e:
-        print("Error:", e)
-    time.sleep(60)
+    time.sleep(10)
