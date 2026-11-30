@@ -1,7 +1,7 @@
 import requests, time, threading
 from flask import Flask
 
-BOT_TOKEN = "9093694939:AAFJQTP0jd6mNcvfNY0HtOVuoj7ighTjBhg"
+BOT_TOKEN = "9093694939:AAGvkAglOzWFJ12rBcV4ujOHFHqah9D2piI"
 API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
 app = Flask(__name__)
