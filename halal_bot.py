@@ -55,7 +55,7 @@ def handle(chat_id, text):
         parts = t.split()
         sym = parts[1].upper() if len(parts)>1 else "BTC"
         send(chat_id, HALAL.get(sym, f"No ruling saved for {sym} yet. Ask a scholar."))
-    elif low == "/top":
+    elif low.startswith("/top"):
         msg = "Top 5:\n\n"
         for sym in ["BTC","ETH","SOL","BNB","XRP"]:
             coin = MAP.get(sym, sym.lower())
@@ -75,7 +75,7 @@ def handle(chat_id, text):
             send(chat_id, f"{amount} {from_sym} = {result:,.4f} {to_sym}")
         except:
             send(chat_id, "Use: /convert 100 USDT to BTC")
-    elif low == "/prayer":
+    elif low.startswith("/prayer"):
         try:
             r = requests.get("https://api.aladhan.com/v1/timingsByCity", params={"city":"Kano","country":"Nigeria","method":5}, timeout=10)
             tim = r.json()["data"]["timings"]
