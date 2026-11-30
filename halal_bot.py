@@ -41,7 +41,7 @@ def handle(chat_id, text):
     t = text.strip()
     low = t.lower()
     if low in ["/start","/help"]:
-        send(chat_id, "Salaam! Halal Bot V5\n\n/price BTC - live price\n/halal BTC - halal check\n\nTry: /price BTC")
+        send(chat_id, "Salaam! Halal Bot V6\n\n/price BTC - live price\n/halal BTC - halal check\n/top - top 5 prices\n/convert 100 USDT to BTC\n/prayer - Kano times\n\nTry: /top")
     elif low.startswith("/price"):
         parts = t.split()
         sym = parts[1].upper() if len(parts)>1 else "BTC"
@@ -55,8 +55,39 @@ def handle(chat_id, text):
         parts = t.split()
         sym = parts[1].upper() if len(parts)>1 else "BTC"
         send(chat_id, HALAL.get(sym, f"No ruling saved for {sym} yet. Ask a scholar."))
+        elif low == "/top":
+        msg = "📈 TOP 5:\n\n"
+        for sym in ["BTC","ETH","SOL","BNB","XRP"]:
+            coin = MAP.get(sym, sym.lower())
+            p = get_price(coin)
+            if p:
+                msg += f"{sym}: ${p:,.2f}\n"
+        send(chat_id, msg)
+    elif low.startswith("/convert"):
+        try:
+            # /convert 100 USDT to BTC
+            parts = t.split()
+            amount = float(parts[1])
+            from_sym = parts[2].upper()
+            to_sym = parts[4].upper()
+            p_from = get_price(MAP.get(from_sym, from_sym.lower()))
+            p_to = get_price(MAP.get(to_sym, to_sym.lower()))
+            result = (amount * p_from) / p_to
+            send(chat_id, f"{amount} {from_sym} = {result:,.4f} {to_sym}")
+        except:
+            send(chat_id, "Use: /convert 100 USDT to BTC")
+    elif low == "/prayer":
+        try:
+            r = requests.get("https://api.aladhan.com/v1/timingsByCity", params={"city":"Kano","country":"Nigeria","method":5}, timeout=10)
+            tim = r.json()["data"]["timings"]
+            send(chat_id, f"🕌 Kano Prayer Times:\n\nFajr: {tim['Fajr']}\nDhuhr: {tim['Dhuhr']}\nAsr: {tim['Asr']}\nMaghrib: {tim['Maghrib']}\nIsha: {tim['Isha']}")
+        except:
+            send(chat_id, "Could not get prayer times. Try again.")
+    elif low in ["/start","/help"]:
+        # keep this if you already have it, ignore if duplicate
+        pass
     else:
-        send(chat_id, "Send /price BTC or /halal BTC")
+        send(chat_id, "Send /price BTC or /halal BTC or /top or /prayer")
 
 def listen():
     offset = 0
