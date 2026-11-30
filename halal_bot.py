@@ -55,8 +55,8 @@ def handle(chat_id, text):
         parts = t.split()
         sym = parts[1].upper() if len(parts)>1 else "BTC"
         send(chat_id, HALAL.get(sym, f"No ruling saved for {sym} yet. Ask a scholar."))
-        elif low == "/top":
-        msg = "📈 TOP 5:\n\n"
+    elif low == "/top":
+        msg = "Top 5:\n\n"
         for sym in ["BTC","ETH","SOL","BNB","XRP"]:
             coin = MAP.get(sym, sym.lower())
             p = get_price(coin)
@@ -65,7 +65,6 @@ def handle(chat_id, text):
         send(chat_id, msg)
     elif low.startswith("/convert"):
         try:
-            # /convert 100 USDT to BTC
             parts = t.split()
             amount = float(parts[1])
             from_sym = parts[2].upper()
@@ -80,15 +79,11 @@ def handle(chat_id, text):
         try:
             r = requests.get("https://api.aladhan.com/v1/timingsByCity", params={"city":"Kano","country":"Nigeria","method":5}, timeout=10)
             tim = r.json()["data"]["timings"]
-            send(chat_id, f"🕌 Kano Prayer Times:\n\nFajr: {tim['Fajr']}\nDhuhr: {tim['Dhuhr']}\nAsr: {tim['Asr']}\nMaghrib: {tim['Maghrib']}\nIsha: {tim['Isha']}")
+            send(chat_id, f"Kano Prayer Times:\n\nFajr: {tim['Fajr']}\nDhuhr: {tim['Dhuhr']}\nAsr: {tim['Asr']}\nMaghrib: {tim['Maghrib']}\nIsha: {tim['Isha']}")
         except:
             send(chat_id, "Could not get prayer times. Try again.")
-    elif low in ["/start","/help"]:
-        # keep this if you already have it, ignore if duplicate
-        pass
     else:
         send(chat_id, "Send /price BTC or /halal BTC or /top or /prayer")
-
 def listen():
     offset = 0
     print("LISTEN STARTED", flush=True)
