@@ -51,12 +51,12 @@ def get_prayer():
 def get_signal(symbol):
     try:
         s = symbol.upper()
-        # get price now vs 24h ago using Coinbase
-        r = requests.get(f"https://api.coinbase.com/v2/prices/{s}-USD/spot", timeout=10).json()
-        now = float(r["data"]["amount"])
-        # simple signal: use 1h change from Binance public data (no key needed)
-        b = requests.get(f"https://api.binance.com/api/v3/ticker/24hr?symbol={s}USDT", timeout=10).json()
-        change = float(b["priceChangePercent"])
+        ids = {"BTC":"bitcoin","ETH":"ethereum","SOL":"solana","BNB":"binancecoin","USDT":"tether","XRP":"ripple"}
+        coin_id = ids.get(s, s.lower())
+        r = requests.get(f"https://api.coingecko.com/api/v3/simple/price?ids={coin_id}&vs_currencies=usd&include_24hr_change=true", timeout=10).json()
+        data = r[coin_id]
+        now = float(data["usd"])
+        change = float(data["usd_24h_change"])
         if change > 2:
             return f"{s}: ${now:,.2f} (24h: +{change:.1f}%)\nSIGNAL: 🟢 STRONG BUY MOMENTUM\nTime limit: Good for next 1-2 hours, take profit in 2-4h. Avoid leverage."
         elif change > 0.5:
@@ -66,6 +66,7 @@ def get_signal(symbol):
         else:
             return f"{s}: ${now:,.2f} (24h: {change:.1f}%)\nSIGNAL: 🟡 HOLD / WAIT - Sideways\nTime limit: Wait for breakout, check again in 2h."
     except Exception as e:
+        print("SIGNAL FAIL", e)
         return f"Could not get signal for {symbol}"
 def handle(text, chat_id):
     print("HANDLE:", text)
