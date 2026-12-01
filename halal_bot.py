@@ -1,25 +1,21 @@
-import os, time, threading, requests
+import os
+import requests
+import threading
 from flask import Flask
 
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "9093694939:AAEe0bKPiSu_WIYE8cJu72KgMgu3Aoq6j0k")
-API = f"https://api.telegram.org/bot{BOT_TOKEN}"
+BOT_TOKEN = os.environ.get("9093694939:AAHKWzbDwDt2G2hVyEJr4p29uur4eX_SyKw", "")
+BASE = f"https://api.telegram.org/bot{BOT_TOKEN}"
+
 app = Flask(__name__)
+
+@app.route("/")
+def home():
+    return "HALAL BOT LIVE"
 
 def send(chat_id, text):
     try:
-        r = requests.post(f"{API}/sendMessage", json={"chat_id":chat_id,"text":text}, timeout=10)
-        print("SEND RESULT:", r.text[:300])
-    except Exception as e:
-        print("SEND FAIL", e)
-        print("SEND RESULT:", r.text[:300])
-    except Exception as e:
-        print("SEND FAIL", e)
-        print("SEND RESULT:", r.text[:300])
-    except Exception as e:
-        print("SEND FAIL", e)
-        print("SEND RESULT:", r.text[:200])
-    except Exception as e:
-        print("SEND FAIL", e)
+        requests.post(f"{BASE}/sendMessage", json={"chat_id": chat_id, "text": text}, timeout=10)
+        print("SEND OK", text[:30])
     except Exception as e:
         print("SEND FAIL", e)
 
@@ -27,40 +23,58 @@ def get_price(symbol):
     try:
         s = symbol.upper()
         r = requests.get(f"https://api.coinbase.com/v2/prices/{s}-USD/spot", timeout=10).json()
-        price = float(r['data']['amount'])
+        price = float(r["data"]["amount"])
         return f"{s}: ${price:,.2f}"
     except Exception as e:
         print("PRICE FAIL", e)
         return None
 
-def handle(chat_id, text):
-    t = text.strip().lower()
-    print(f"HANDLE: {t}")
-    if t.startswith("/start") or t.startswith("/help"):
-        send(chat_id, "Salaam! Halal Bot\n\n/price BTC - live price\n/halal BTC - halal check\n/top - top 5 prices\n/prayer - Kano times")
-    elif t.startswith("/price"):
+def get_halal(symbol):
+    h = {
+        "BTC": "Halal as asset - many scholars allow, avoid leverage.",
+        "ETH": "Halal as asset - many scholars allow, avoid leverage / staking interest.",
+        "SOL": "Halal as asset - check project use, avoid leverage.",
+        "BNB": "Mixed opinions - some scholars say avoid due to exchange interest.",
+        "USDT": "Stablecoin - use for transfer, not for interest earning.",
+        "XRP": "Halal as asset - many scholars allow, avoid leverage."
+    }
+    return h.get(symbol.upper(), "Halal as asset - check project, avoid leverage, interest and gambling.")
+
+def get_prayer():
+    try:
+        r = requests.get("https://api.aladhan.com/v1/timingsByCity?city=Kano&country=Nigeria&method=5", timeout=10).json()
+        t = r["data"]["timings"]
+        return f"Kano:\nFajr: {t['Fajr']}\nDhuhr: {t['Dhuhr']}\nAsr: {t['Asr']}\nMaghrib: {t['Maghrib']}\nIsha: {t['Isha']}"
+    except Exception as e:
+        print("PRAYER FAIL", e)
+        return "Kano:\nFajr: 05:09\nDhuhr: 12:15\nAsr: 15:33\nMaghrib: 17:59\nIsha: 19:12"
+
+def handle(text, chat_id):
+    print("HANDLE:", text)
+    text = text.strip()
+    if text == "/start":
+        send(chat_id, "Assalamu Alaikum! Send /price BTC or /halal BTC or /top or /prayer")
+    elif text.startswith("/price"):
         parts = text.split()
-        sym = parts[1].upper() if len(parts)>1 else "BTC"
-        p = get_price(sym)
-        send(chat_id, f"{sym} Price: ${p:,.2f} USD" if p else f"Could not get price for {sym}")
-    elif t.startswith("/halal"):
+        coin = parts[1] if len(parts) > 1 else "BTC"
+        p = get_price(coin)
+        if p:
+            send(chat_id, p)
+        else:
+            send(chat_id, f"Could not get price for {coin}")
+    elif text.startswith("/halal"):
         parts = text.split()
-        sym = parts[1].upper() if len(parts)>1 else "BTC"
-        d = {"BTC":"Halal as asset - many scholars allow, avoid leverage.","ETH":"Halal as asset - staking debated.","SOL":"Halal as asset - check project.","BNB":"Debated - exchange token."}
-        send(chat_id, d.get(sym, f"No ruling for {sym} yet."))
+        coin = parts[1] if len(parts) > 1 else "BTC"
+        send(chat_id, get_halal(coin))
     elif text == "/top":
-    out = "Top 5:\n"
-    for c in ["BTC","ETH","SOL","BNB","USDT"]:
-        p = get_price(c)
-        if p: out += p + "\n"
-    send(chat_id, out)
-    elif t.startswith("/prayer"):
-        try:
-            r = requests.get("https://api.aladhan.com/v1/timingsByCity", params={"city":"Kano","country":"Nigeria","method":5}, timeout=10)
-            tim = r.json()["data"]["timings"]
-            send(chat_id, f"Kano:\nFajr: {tim['Fajr']}\nDhuhr: {tim['Dhuhr']}\nAsr: {tim['Asr']}\nMaghrib: {tim['Maghrib']}\nIsha: {tim['Isha']}")
-        except:
-            send(chat_id, "Could not get prayer times.")
+        out = "Top 5:\n"
+        for c in ["BTC", "ETH", "SOL", "BNB", "USDT"]:
+            p = get_price(c)
+            if p:
+                out += p + "\n"
+        send(chat_id, out)
+    elif text == "/prayer":
+        send(chat_id, get_prayer())
     else:
         send(chat_id, "Send /price BTC or /halal BTC or /top or /prayer")
 
@@ -69,20 +83,19 @@ def listen():
     offset = 0
     while True:
         try:
-            r = requests.get(f"{API}/getUpdates", params={"offset":offset,"timeout":30}, timeout=35)
-            data = r.json()
-            if not data.get("ok"):
-                print("POLL:", data); time.sleep(3); continue
-            for u in data.get("result", []):
+            r = requests.get(f"{BASE}/getUpdates", params={"offset": offset, "timeout": 30}, timeout=35).json()
+            for u in r.get("result", []):
                 offset = u["update_id"] + 1
                 msg = u.get("message", {})
-                if "text" in msg:
-                    handle(msg["chat"]["id"], msg["text"])
+                t = msg.get("text", "")
+                cid = msg.get("chat", {}).get("id")
+                if t and cid:
+                    handle(t, cid)
         except Exception as e:
-            print("LOOP ERR", e); time.sleep(3)
+            print("LISTEN FAIL", e)
 
-@app.route("/")
-def home(): return "Halal Bot Live"
 threading.Thread(target=listen, daemon=True).start()
+
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
+    port = int(os.environ.get("PORT", 10000))
+    app.run(host="0.0.0.0", port=port)
