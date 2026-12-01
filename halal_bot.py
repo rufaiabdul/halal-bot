@@ -73,7 +73,7 @@ def get_signal(symbol):
         return f"Could not get signal for {symbol}"    
 def check_alerts():
     while True:
-    try:
+        try:
             time.sleep(60)  # check every 60 seconds
             for chat_id, lst in list(ALERTS.items()):
                 for coin, target in lst[:]:
@@ -115,7 +115,7 @@ def handle(text, chat_id):
             send(chat_id, f"{amt} USDT = {amt*1550:,.0f} NGN (rate ~1550)")
         except:
             send(chat_id, "Use: /convert 100 USDT")
-                elif text.startswith("/alert"):
+    elif text.startswith("/alert"):
         try:
             parts = text.split()
             coin = parts[1].upper()
