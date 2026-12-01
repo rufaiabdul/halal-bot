@@ -51,12 +51,14 @@ def get_prayer():
 def get_signal(symbol):
     try:
         s = symbol.upper()
-        ids = {"BTC":"bitcoin","ETH":"ethereum","SOL":"solana","BNB":"binancecoin","USDT":"tether","XRP":"ripple"}
-        coin_id = ids.get(s, s.lower())
-        r = requests.get(f"https://api.coingecko.com/api/v3/simple/price?ids={coin_id}&vs_currencies=usd&include_24hr_change=true", timeout=10).json()
-        data = r[coin_id]
-        now = float(data["usd"])
-        change = float(data["usd_24h_change"])
+        # 1. current price from Coinbase (we know this works)
+        r = requests.get(f"https://api.coinbase.com/v2/prices/{s}-USD/spot", timeout=10).json()
+        now = float(r["data"]["amount"])
+        # 2. yesterday price from Coinbase candles
+        c = requests.get(f"https://api.exchange.coinbase.com/products/{s}-USD/candles?granularity=86400", timeout=10).json()
+        # candles: [time, low, high, open, close, volume] - last 2 days
+        yesterday_close = float(c[1][4])
+        change = ((now - yesterday_close) / yesterday_close) * 100
         if change > 2:
             return f"{s}: ${now:,.2f} (24h: +{change:.1f}%)\nSIGNAL: 🟢 STRONG BUY MOMENTUM\nTime limit: Good for next 1-2 hours, take profit in 2-4h. Avoid leverage."
         elif change > 0.5:
