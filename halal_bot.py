@@ -1,10 +1,10 @@
 import os
-import threading, time
-ALERTS = {}  # chat_id -> list of (coin, target)import os
 import requests
 import threading
-from flask import Flask
+import time
+from flask import Flask, request
 
+ALERTS = {}
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 BASE = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
