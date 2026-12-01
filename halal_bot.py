@@ -159,9 +159,6 @@ def handle(text, chat_id):
         lst = ALERTS.get(chat_id, [])
         if not lst:
             send(chat_id, "No active alerts.")
-        else:
-            msg = "Your alerts:\n" + "\n".join([f"{c} -> ${t:,.2f}" for c,t in lst])
-            send(chat_id, msg)
     else:
         send(chat_id, "Send /price BTC or /halal BTC or /top or /prayer")
 
