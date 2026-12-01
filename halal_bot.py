@@ -71,7 +71,7 @@ def get_signal(symbol):
     except Exception as e:
         print("SIGNAL FAIL", e)
         return f"Could not get signal for {symbol}"
-        def check_alerts():
+def check_alerts():
     while True:
         try:
             time.sleep(60)  # check every 60 seconds
