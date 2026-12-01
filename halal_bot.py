@@ -5,6 +5,19 @@ import time
 from flask import Flask, request
 
 ALERTS = {}
+
+HALAL_COINS = {
+    "BTC": ("Halal ✅", "Bitcoin is generally considered Halal - it's a decentralised store of value, no interest involved."),
+    "ETH": ("Halal ✅", "Ethereum is generally considered Halal - utility network, staking rewards are debated by scholars."),
+    "SOL": ("Halal ✅", "Solana is generally considered Halal - utility blockchain."),
+    "USDT": ("Doubtful ⚠️", "USDT is a stablecoin. Some scholars say Halal as a dollar substitute, others avoid due to interest-backed reserves."),
+    "USDC": ("Doubtful ⚠️", "Similar to USDT - backed by USD reserves that may earn interest."),
+    "XRP": ("Halal ✅", "XRP is generally considered Halal - payments utility token."),
+    "ADA": ("Halal ✅", "Cardano is generally considered Halal - utility blockchain."),
+    "DOGE": ("Halal ✅", "Dogecoin is generally considered Halal, but very high risk / speculation."),
+    "BNB": ("Doubtful ⚠️", "BNB has exchange / fee discount utility, but Binance Earn involves interest - scholars differ."),
+    "SHIB": ("Doubtful ⚠️", "Meme coin, no real utility - scholars advise avoiding pure speculation."),
+}
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 BASE = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
@@ -71,7 +84,14 @@ def get_signal(symbol):
             return f"{s}: ${now:,.2f} (24h: {change:.1f}%)\nSIGNAL: 🟡 HOLD / WAIT - Sideways\nTime limit: Wait for breakout, check again in 2h."
     except Exception as e:
         print("SIGNAL FAIL", e)
-        return f"Could not get signal for {symbol}"    
+        return f"Could not get signal for {symbol}"
+def get_prayer(city="Kano"):
+    try:
+        r = requests.get(f"https://api.aladhan.com/v1/timingsByCity?city={city}&country=Nigeria&method=5", timeout=10)
+        t = r.json()["data"]["timings"]
+        return f"🕌 Prayer Times - {city}:\nFajr: {t['Fajr']}\nDhuhr: {t['Dhuhr']}\nAsr: {t['Asr']}\nMaghrib: {t['Maghrib']}\nIsha: {t['Isha']}"
+    except:
+        return "Could not get prayer times. Try again."
 def check_alerts():
     while True:
         try:
@@ -129,6 +149,20 @@ def handle(text, chat_id):
         lst = ALERTS.get(chat_id, [])
         if not lst:
             send(chat_id, "No active alerts.")
+                elif text == "/clearalerts":
+        ALERTS[chat_id] = []
+        send(chat_id, "🗑️ All alerts cleared.")
+    elif text.startswith("/prayer"):
+        parts = text.split()
+        city = parts[1] if len(parts) > 1 else "Kano"
+        send(chat_id, get_prayer(city))
+    elif text.startswith("/halal"):
+        try:
+            coin = text.split()[1].upper()
+            verdict, reason = HALAL_COINS.get(coin, ("Unknown ❓", "I don't have a ruling for this coin yet."))
+            send(chat_id, f"{coin}: {verdict}\n{reason}\n\nThis is general info, not a fatwa. Ask a scholar for your situation.")
+        except:
+            send(chat_id, "Use: /halal BTC")
         else:
             msg = "Your alerts:\n" + "\n".join([f"{c} -> ${t:,.2f}" for c,t in lst])
             send(chat_id, msg)
