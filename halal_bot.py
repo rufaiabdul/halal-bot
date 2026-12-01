@@ -24,17 +24,14 @@ def send(chat_id, text):
         print("SEND FAIL", e)
 
 def get_price(symbol):
-    mapping = {"BTC":"bitcoin","ETH":"ethereum","SOL":"solana","BNB":"bnb","USDT":"tether","XRP":"xrp","ADA":"cardano","DOGE":"dogecoin"}
-    coin = mapping.get(symbol.upper(), symbol.lower())
     try:
-        r = requests.get(f"https://api.coingecko.com/api/v3/simple/price?ids={coin}&vs_currencies=usd&include_24hr_change=true", timeout=10).json()
-        if coin in r:
-            p = r[coin]['usd']
-            ch = r[coin].get('usd_24h_change', 0)
-            return f"{symbol.upper()}: ${p:,.2f} | 24h: {ch:+.2f}%"
+        s = symbol.upper()
+        r = requests.get(f"https://api.coinbase.com/v2/prices/{s}-USD/spot", timeout=10).json()
+        price = float(r['data']['amount'])
+        return f"{s}: ${price:,.2f}"
     except Exception as e:
         print("PRICE FAIL", e)
-    return None
+        return None
 
 def handle(chat_id, text):
     t = text.strip().lower()
@@ -51,12 +48,12 @@ def handle(chat_id, text):
         sym = parts[1].upper() if len(parts)>1 else "BTC"
         d = {"BTC":"Halal as asset - many scholars allow, avoid leverage.","ETH":"Halal as asset - staking debated.","SOL":"Halal as asset - check project.","BNB":"Debated - exchange token."}
         send(chat_id, d.get(sym, f"No ruling for {sym} yet."))
-    elif t.startswith("/top"):
-        msg = "Top 5:\n\n"
-        for sym in ["BTC","ETH","SOL","BNB","XRP"]:
-            p = get_price(sym)
-            if p: msg += f"{sym}: ${p:,.2f}\n"
-        send(chat_id, msg)
+    elif text == "/top":
+    out = "Top 5:\n"
+    for c in ["BTC","ETH","SOL","BNB","USDT"]:
+        p = get_price(c)
+        if p: out += p + "\n"
+    send(chat_id, out)
     elif t.startswith("/prayer"):
         try:
             r = requests.get("https://api.aladhan.com/v1/timingsByCity", params={"city":"Kano","country":"Nigeria","method":5}, timeout=10)
