@@ -70,10 +70,10 @@ def get_signal(symbol):
             return f"{s}: ${now:,.2f} (24h: {change:.1f}%)\nSIGNAL: 🟡 HOLD / WAIT - Sideways\nTime limit: Wait for breakout, check again in 2h."
     except Exception as e:
         print("SIGNAL FAIL", e)
-        return f"Could not get signal for {symbol}"
+        return f"Could not get signal for {symbol}"    
 def check_alerts():
     while True:
-        try:
+    try:
             time.sleep(60)  # check every 60 seconds
             for chat_id, lst in list(ALERTS.items()):
                 for coin, target in lst[:]:
