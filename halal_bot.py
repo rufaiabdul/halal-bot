@@ -3,7 +3,7 @@ import requests
 import threading
 from flask import Flask
 
-BOT_TOKEN = os.environ.get("9093694939:AAHKWzbDwDt2G2hVyEJr4p29uur4eX_SyKw", "")
+BOT_TOKEN = os.environ.get("9093694939:AAH0Iahea8-fmxZiNv_yybEdY1fC92hywjI")
 BASE = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
 app = Flask(__name__)
