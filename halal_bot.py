@@ -23,13 +23,17 @@ def send(chat_id, text):
     except Exception as e:
         print("SEND FAIL", e)
 
-def get_price(sym):
-    # Try Binance first - works on Render
+def get_price(symbol):
+    mapping = {"BTC":"bitcoin","ETH":"ethereum","SOL":"solana","BNB":"bnb","USDT":"tether","XRP":"xrp","ADA":"cardano","DOGE":"dogecoin"}
+    coin = mapping.get(symbol.upper(), symbol.lower())
     try:
-        r = requests.get(f"https://api.binance.com/api/v3/ticker/price?symbol={sym}USDT", timeout=10)
-        if "price" in r.json():
-            return float(r.json()["price"])
-    except: pass
+        r = requests.get(f"https://api.coingecko.com/api/v3/simple/price?ids={coin}&vs_currencies=usd&include_24hr_change=true", timeout=10).json()
+        if coin in r:
+            p = r[coin]['usd']
+            ch = r[coin].get('usd_24h_change', 0)
+            return f"{symbol.upper()}: ${p:,.2f} | 24h: {ch:+.2f}%"
+    except Exception as e:
+        print("PRICE FAIL", e)
     return None
 
 def handle(chat_id, text):
