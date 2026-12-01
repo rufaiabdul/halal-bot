@@ -1,3 +1,4 @@
+import os
 import threading, time
 ALERTS = {}  # chat_id -> list of (coin, target)import os
 import requests
