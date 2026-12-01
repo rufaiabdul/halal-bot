@@ -8,6 +8,15 @@ app = Flask(__name__)
 def send(chat_id, text):
     try:
         r = requests.post(f"{API}/sendMessage", json={"chat_id":chat_id,"text":text}, timeout=10)
+        print("SEND RESULT:", r.text[:300])
+    except Exception as e:
+        print("SEND FAIL", e)
+        print("SEND RESULT:", r.text[:300])
+    except Exception as e:
+        print("SEND FAIL", e)
+        print("SEND RESULT:", r.text[:300])
+    except Exception as e:
+        print("SEND FAIL", e)
         print("SEND RESULT:", r.text[:200])
     except Exception as e:
         print("SEND FAIL", e)
