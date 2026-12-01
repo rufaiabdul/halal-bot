@@ -48,7 +48,25 @@ def get_prayer():
     except Exception as e:
         print("PRAYER FAIL", e)
         return "Kano:\nFajr: 05:09\nDhuhr: 12:15\nAsr: 15:33\nMaghrib: 17:59\nIsha: 19:12"
-
+def get_signal(symbol):
+    try:
+        s = symbol.upper()
+        # get price now vs 24h ago using Coinbase
+        r = requests.get(f"https://api.coinbase.com/v2/prices/{s}-USD/spot", timeout=10).json()
+        now = float(r["data"]["amount"])
+        # simple signal: use 1h change from Binance public data (no key needed)
+        b = requests.get(f"https://api.binance.com/api/v3/ticker/24hr?symbol={s}USDT", timeout=10).json()
+        change = float(b["priceChangePercent"])
+        if change > 2:
+            return f"{s}: ${now:,.2f} (24h: +{change:.1f}%)\nSIGNAL: 🟢 STRONG BUY MOMENTUM\nTime limit: Good for next 1-2 hours, take profit in 2-4h. Avoid leverage."
+        elif change > 0.5:
+            return f"{s}: ${now:,.2f} (24h: +{change:.1f}%)\nSIGNAL: 🟢 BUY - Small uptrend\nTime limit: Good for next 2-4 hours."
+        elif change < -2:
+            return f"{s}: ${now:,.2f} (24h: {change:.1f}%)\nSIGNAL: 🔴 SELL / WAIT - Falling\nTime limit: Don't buy now, wait 4-6h."
+        else:
+            return f"{s}: ${now:,.2f} (24h: {change:.1f}%)\nSIGNAL: 🟡 HOLD / WAIT - Sideways\nTime limit: Wait for breakout, check again in 2h."
+    except Exception as e:
+        return f"Could not get signal for {symbol}"
 def handle(text, chat_id):
     print("HANDLE:", text)
     text = text.strip()
@@ -60,6 +78,19 @@ def handle(text, chat_id):
         p = get_price(coin)
         if p:
             send(chat_id, p)
+    elif text.startswith("/signal"):
+        parts = text.split()
+        coin = parts[1] if len(parts) > 1 else "BTC"
+        send(chat_id, get_signal(coin))
+    elif text.startswith("/convert"):
+        # /convert 100 USDT
+        try:
+            parts = text.split()
+            amt = float(parts[1])
+            # 1 USDT ~ 1550 NGN - update this rate
+            send(chat_id, f"{amt} USDT = {amt*1550:,.0f} NGN (rate ~1550)")
+        except:
+            send(chat_id, "Use: /convert 100 USDT")
         else:
             send(chat_id, f"Could not get price for {coin}")
     elif text.startswith("/halal"):
