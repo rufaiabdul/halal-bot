@@ -146,6 +146,22 @@ def handle(text, chat_id):
         send(chat_id, out)
     elif text == "/prayer":
         send(chat_id, get_prayer())
+    elif text.startswith("/alert"):
+        try:
+            parts = text.split()
+            coin = parts[1].upper()
+            target = float(parts[2])
+            ALERTS.setdefault(chat_id, []).append((coin, target))
+            send(chat_id, f"✅ Alert set: I will ping you when {coin} hits ${target:,.2f}")
+        except:
+            send(chat_id, "Use: /alert BTC 65000")
+    elif text == "/alerts":
+        lst = ALERTS.get(chat_id, [])
+        if not lst:
+            send(chat_id, "No active alerts.")
+        else:
+            msg = "Your alerts:\n" + "\n".join([f"{c} -> ${t:,.2f}" for c,t in lst])
+            send(chat_id, msg)
     else:
         send(chat_id, "Send /price BTC or /halal BTC or /top or /prayer")
 
