@@ -131,8 +131,7 @@ def handle(text, chat_id):
         else:
             msg = "Your alerts:\n" + "\n".join([f"{c} -> ${t:,.2f}" for c,t in lst])
             send(chat_id, msg)
-        else:
-            send(chat_id, f"Could not get price for {coin}")
+    
     elif text.startswith("/halal"):
         parts = text.split()
         coin = parts[1] if len(parts) > 1 else "BTC"
