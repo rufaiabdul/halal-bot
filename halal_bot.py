@@ -1,4 +1,5 @@
-import os
+import threading, time
+ALERTS = {}  # chat_id -> list of (coin, target)import os
 import requests
 import threading
 from flask import Flask
@@ -70,6 +71,26 @@ def get_signal(symbol):
     except Exception as e:
         print("SIGNAL FAIL", e)
         return f"Could not get signal for {symbol}"
+        def check_alerts():
+    while True:
+        try:
+            time.sleep(60)  # check every 60 seconds
+            for chat_id, lst in list(ALERTS.items()):
+                for coin, target in lst[:]:
+                    try:
+                        r = requests.get(f"https://api.coinbase.com/v2/prices/{coin}-USD/spot", timeout=10).json()
+                        price = float(r["data"]["amount"])
+                        # trigger if price crosses target (within 0.5%)
+                        if abs(price - target) / target < 0.005 or (price >= target and target > 0):
+                            send(chat_id, f"🚨 ALERT! {coin} hit ${price:,.2f} - Your target was ${target:,.2f}\nTime to check /signal {coin}")
+                            lst.remove((coin, target))
+                    except:
+                        pass
+        except Exception as e:
+            print("ALERT CHECK FAIL", e)
+
+# start the checker in background
+threading.Thread(target=check_alerts, daemon=True).start()
 def handle(text, chat_id):
     print("HANDLE:", text)
     text = text.strip()
@@ -94,6 +115,22 @@ def handle(text, chat_id):
             send(chat_id, f"{amt} USDT = {amt*1550:,.0f} NGN (rate ~1550)")
         except:
             send(chat_id, "Use: /convert 100 USDT")
+                elif text.startswith("/alert"):
+        try:
+            parts = text.split()
+            coin = parts[1].upper()
+            target = float(parts[2])
+            ALERTS.setdefault(chat_id, []).append((coin, target))
+            send(chat_id, f"✅ Alert set: I will ping you when {coin} hits ${target:,.2f}")
+        except:
+            send(chat_id, "Use: /alert BTC 65000")
+    elif text == "/alerts":
+        lst = ALERTS.get(chat_id, [])
+        if not lst:
+            send(chat_id, "No active alerts.")
+        else:
+            msg = "Your alerts:\n" + "\n".join([f"{c} -> ${t:,.2f}" for c,t in lst])
+            send(chat_id, msg)
         else:
             send(chat_id, f"Could not get price for {coin}")
     elif text.startswith("/halal"):
