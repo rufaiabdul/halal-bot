@@ -58,7 +58,6 @@ HALAL_COINS = {
     "JUP": "✅ HALAL - Jupiter - Solana exchange token, Spot only",
     "PYTH": "✅ HALAL - Pyth - Price data for blockchains",
 }
-}
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 BASE = f"https://api.telegram.org/bot{BOT_TOKEN}"
