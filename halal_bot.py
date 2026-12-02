@@ -3,55 +3,70 @@ import requests
 import threading
 import time
 from flask import Flask, request
+from telegram import Update
+from telegram.ext import Application, CommandHandler, ContextTypes
 
 ALERTS = {}
 
 HALAL_COINS = {
-    # ========= HALAL - Safe to trade on Spot =========
-    "BTC": "✅ HALAL - Bitcoin - Digital gold, real use",
+    "BTC": "✅ HALAL - Bitcoin - Digital gold",
     "ETH": "✅ HALAL - Ethereum - Smart contracts",
     "SOL": "✅ HALAL - Solana - Fast blockchain",
     "XRP": "✅ HALAL - Ripple - Bank payments",
-    "ADA": "✅ HALAL - Cardano - Smart contracts",
-    "LINK": "✅ HALAL - Chainlink - Data for blockchains",
-    "AVAX": "✅ HALAL - Avalanche - Smart contracts",
-    "DOT": "✅ HALAL - Polkadot - Connects blockchains",
-    "LTC": "✅ HALAL - Litecoin - Payments, like Bitcoin",
-    "MATIC": "✅ HALAL - Polygon - Helps Ethereum scale",
-    "TRX": "✅ HALAL - Tron - Payments",
-    "XLM": "✅ HALAL - Stellar - Sending money",
-    "ATOM": "✅ HALAL - Cosmos - Connects blockchains",
-    "NEAR": "✅ HALAL - Near - Smart contracts",
-    "ALGO": "✅ HALAL - Algorand - Payments",
-    "ARB": "✅ HALAL - Arbitrum - Helps Ethereum scale",
-    "OP": "✅ HALAL - Optimism - Helps Ethereum scale",
-    "SUI": "✅ HALAL - Sui - Smart contracts",
-    "APT": "✅ HALAL - Aptos - Smart contracts",
-
-    # ========= DOUBTFUL - Avoid if you can =========
-    "USDT": "⚠️ DOUBTFUL - Tether - It's dollars, interest involved. Use only to swap, don't hold long",
-    "USDC": "⚠️ DOUBTFUL - USD Coin - Same as USDT",
-    "BNB": "⚠️ DOUBTFUL - Binance Coin - Exchange token, has staking/interest",
-    "DOGE": "⚠️ DOUBTFUL - Dogecoin - Meme, no real use",
-    "SHIB": "⚠️ DOUBTFUL - Shiba Inu - Meme, pure speculation",
-    "PEPE": "⚠️ DOUBTFUL - Pepe - Meme, pure gamble",
+    "ADA": "✅ HALAL - Cardano",
+    "LINK": "✅ HALAL - Chainlink",
+    "AVAX": "✅ HALAL - Avalanche",
+    "DOT": "✅ HALAL - Polkadot",
+    "LTC": "✅ HALAL - Litecoin",
+    "MATIC": "✅ HALAL - Polygon",
+    "TRX": "✅ HALAL - Tron",
+    "XLM": "✅ HALAL - Stellar",
+    "ATOM": "✅ HALAL - Cosmos",
+    "NEAR": "✅ HALAL - Near",
+    "ALGO": "✅ HALAL - Algorand",
+    "ARB": "✅ HALAL - Arbitrum",
+    "OP": "✅ HALAL - Optimism",
+    "SUI": "✅ HALAL - Sui",
+    "APT": "✅ HALAL - Aptos",
+    "USDT": "⚠️ DOUBTFUL - Tether - Interest involved, use only to swap",
+    "USDC": "⚠️ DOUBTFUL - USD Coin",
+    "BNB": "⚠️ DOUBTFUL - Binance Coin - Has staking/interest",
+    "DOGE": "⚠️ DOUBTFUL - Dogecoin - Meme",
+    "SHIB": "⚠️ DOUBTFUL - Shiba Inu - Meme",
+    "PEPE": "⚠️ DOUBTFUL - Pepe - Meme",
     "WIF": "⚠️ DOUBTFUL - Dogwifhat - Meme",
     "BONK": "⚠️ DOUBTFUL - Bonk - Meme",
     "FLOKI": "⚠️ DOUBTFUL - Floki - Meme",
-
-    # ========= HARAM - DO NOT TRADE =========
     "AAVE": "❌ HARAM - Aave - Lending with interest (Riba)",
-    "COMP": "❌ HARAM - Compound - Lending with interest (Riba)",
-    "MKR": "❌ HARAM - Maker - Lending / interest + DAI is interest-based",
-    "LDO": "❌ HARAM - Lido - Staking with interest",
-    "STETH": "❌ HARAM - Staked ETH - Interest from staking",
-    "CAKE": "❌ HARAM - PancakeSwap - Yield farming / interest",
-    "UNI": "❌ HARAM - Uniswap - If you provide liquidity you earn interest/fees from haram pools",
-    "SUSHI": "❌ HARAM - SushiSwap - Same as UNI, interest / yield",
-    "RLB": "❌ HARAM - Rollbit - Gambling / Casino coin",
-    "FUN": "❌ HARAM - FunToken - Gambling / Casino",
-    "WIN": "❌ HARAM - Wink - Gambling / Casino",
+    "COMP": "❌ HARAM - Compound - Lending with interest",
+    "MKR": "❌ HARAM - Maker - Lending / interest",
+    "LDO": "❌ HARAM - Lido - Staking interest",
+    "CAKE": "❌ HARAM - PancakeSwap - Yield / interest",
+    "RLB": "❌ HARAM - Rollbit - Gambling / Casino",
+    "FUN": "❌ HARAM - FunToken - Gambling",
+    "WIN": "❌ HARAM - Wink - Gambling",
 }
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text("Welcome! Use /halal BTC, /signal BTC, /price BTC")
+
+async def halal(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not context.args:
+        await update.message.reply_text("USE: /halal BTC\nExample: /halal ETH")
+        return
+    coin = context.args[0].upper()
+    result = HALAL_COINS.get(coin, f"❓ I don't know {coin} yet. Ask me to add it.")
+    await update.message.reply_text(result)
+
+def main():
+    app = Application.builder().token(TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("halal", halal))
+    app.run_polling()
+
+if __name__ == "__main__":
+    main()
+
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 BASE = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
