@@ -2,9 +2,7 @@ import os
 import requests
 import threading
 import time
-from flask import Flask, request
-from telegram import Update
-from telegram.ext import Application, CommandHandler, ContextTypes
+from flask import Flask
 
 ALERTS = {}
 
@@ -47,26 +45,6 @@ HALAL_COINS = {
     "WIN": "❌ HARAM - Wink - Gambling",
 }
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Welcome! Use /halal BTC, /signal BTC, /price BTC")
-
-async def halal(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not context.args:
-        await update.message.reply_text("USE: /halal BTC\nExample: /halal ETH")
-        return
-    coin = context.args[0].upper()
-    result = HALAL_COINS.get(coin, f"❓ I don't know {coin} yet. Ask me to add it.")
-    await update.message.reply_text(result)
-
-def main():
-    app = Application.builder().token(TOKEN).build()
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(CommandHandler("halal", halal))
-    app.run_polling()
-
-if __name__ == "__main__":
-    main()
-
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 BASE = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
@@ -79,7 +57,6 @@ def home():
 def send(chat_id, text):
     try:
         requests.post(f"{BASE}/sendMessage", json={"chat_id": chat_id, "text": text}, timeout=10)
-        print("SEND OK", text[:30])
     except Exception as e:
         print("SEND FAIL", e)
 
@@ -93,34 +70,12 @@ def get_price(symbol):
         print("PRICE FAIL", e)
         return None
 
-def get_halal(symbol):
-    h = {
-        "BTC": "Halal as asset - many scholars allow, avoid leverage.",
-        "ETH": "Halal as asset - many scholars allow, avoid leverage / staking interest.",
-        "SOL": "Halal as asset - check project use, avoid leverage.",
-        "BNB": "Mixed opinions - some scholars say avoid due to exchange interest.",
-        "USDT": "Stablecoin - use for transfer, not for interest earning.",
-        "XRP": "Halal as asset - many scholars allow, avoid leverage."
-    }
-    return h.get(symbol.upper(), "Halal as asset - check project, avoid leverage, interest and gambling.")
-
-def get_prayer():
-    try:
-        r = requests.get("https://api.aladhan.com/v1/timingsByCity?city=Kano&country=Nigeria&method=5", timeout=10).json()
-        t = r["data"]["timings"]
-        return f"Kano:\nFajr: {t['Fajr']}\nDhuhr: {t['Dhuhr']}\nAsr: {t['Asr']}\nMaghrib: {t['Maghrib']}\nIsha: {t['Isha']}"
-    except Exception as e:
-        print("PRAYER FAIL", e)
-        return "Kano:\nFajr: 05:09\nDhuhr: 12:15\nAsr: 15:33\nMaghrib: 17:59\nIsha: 19:12"
 def get_signal(symbol):
     try:
         s = symbol.upper()
-        # 1. current price from Coinbase (we know this works)
         r = requests.get(f"https://api.coinbase.com/v2/prices/{s}-USD/spot", timeout=10).json()
         now = float(r["data"]["amount"])
-        # 2. yesterday price from Coinbase candles
         c = requests.get(f"https://api.exchange.coinbase.com/products/{s}-USD/candles?granularity=86400", timeout=10).json()
-        # candles: [time, low, high, open, close, volume] - last 2 days
         yesterday_close = float(c[1][4])
         change = ((now - yesterday_close) / yesterday_close) * 100
         if change > 2:
@@ -134,6 +89,7 @@ def get_signal(symbol):
     except Exception as e:
         print("SIGNAL FAIL", e)
         return f"Could not get signal for {symbol}"
+
 def get_prayer(city="Kano"):
     try:
         r = requests.get(f"https://api.aladhan.com/v1/timingsByCity?city={city}&country=Nigeria&method=5", timeout=10)
@@ -141,16 +97,16 @@ def get_prayer(city="Kano"):
         return f"🕌 Prayer Times - {city}:\nFajr: {t['Fajr']}\nDhuhr: {t['Dhuhr']}\nAsr: {t['Asr']}\nMaghrib: {t['Maghrib']}\nIsha: {t['Isha']}"
     except:
         return "Could not get prayer times. Try again."
+
 def check_alerts():
     while True:
         try:
-            time.sleep(60)  # check every 60 seconds
+            time.sleep(60)
             for chat_id, lst in list(ALERTS.items()):
                 for coin, target in lst[:]:
                     try:
                         r = requests.get(f"https://api.coinbase.com/v2/prices/{coin}-USD/spot", timeout=10).json()
                         price = float(r["data"]["amount"])
-                        # trigger if price crosses target (within 0.5%)
                         if abs(price - target) / target < 0.005 or (price >= target and target > 0):
                             send(chat_id, f"🚨 ALERT! {coin} hit ${price:,.2f} - Your target was ${target:,.2f}\nTime to check /signal {coin}")
                             lst.remove((coin, target))
@@ -159,8 +115,8 @@ def check_alerts():
         except Exception as e:
             print("ALERT CHECK FAIL", e)
 
-# start the checker in background
 threading.Thread(target=check_alerts, daemon=True).start()
+
 def handle(text, chat_id):
     print("HANDLE:", text)
     text = text.strip()
@@ -211,8 +167,8 @@ def handle(text, chat_id):
     elif text.startswith("/halal"):
         try:
             coin = text.split()[1].upper()
-            verdict, reason = HALAL_COINS.get(coin, ("Unknown ❓", "I don't have a ruling for this coin yet."))
-            send(chat_id, f"{coin}: {verdict}\n{reason}\n\nThis is general info, not a fatwa. Ask a scholar for your situation.")
+            result = HALAL_COINS.get(coin, "❓ I don't have a ruling for this coin yet.")
+            send(chat_id, f"{coin}: {result}\n\nThis is general info, not a fatwa. Ask a scholar for your situation.")
         except:
             send(chat_id, "Use: /halal BTC")
     elif text == "/top":
@@ -224,6 +180,7 @@ def handle(text, chat_id):
         send(chat_id, out)
     else:
         send(chat_id, "Send /price BTC or /halal BTC or /top or /prayer")
+
 def listen():
     print("LISTEN STARTED")
     offset = 0
