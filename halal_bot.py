@@ -145,11 +145,16 @@ def handle(text, chat_id):
             send(chat_id, f"✅ Alert set: I will ping you when {coin} hits ${target:,.2f}")
         except:
             send(chat_id, "Use: /alert BTC 65000")
-    elif text == "/alerts":
+        elif text == "/alerts":
         lst = ALERTS.get(chat_id, [])
         if not lst:
             send(chat_id, "No active alerts.")
-                elif text == "/clearalerts":
+        else:
+            msg = "🔔 Your alerts:\n"
+            for c, t in lst:
+                msg += f"{c} at ${t}\n"
+            send(chat_id, msg)
+    elif text == "/clearalerts":
         ALERTS[chat_id] = []
         send(chat_id, "🗑️ All alerts cleared.")
     elif text.startswith("/prayer"):
@@ -163,7 +168,7 @@ def handle(text, chat_id):
             send(chat_id, f"{coin}: {verdict}\n{reason}\n\nThis is general info, not a fatwa. Ask a scholar for your situation.")
         except:
             send(chat_id, "Use: /halal BTC")
-        else:
+    else:        
             msg = "Your alerts:\n" + "\n".join([f"{c} -> ${t:,.2f}" for c,t in lst])
             send(chat_id, msg)
     
