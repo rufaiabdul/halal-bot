@@ -43,6 +43,21 @@ HALAL_COINS = {
     "RLB": "❌ HARAM - Rollbit - Gambling / Casino",
     "FUN": "❌ HARAM - FunToken - Gambling",
     "WIN": "❌ HARAM - Wink - Gambling",
+    "XMR": "⚠️ DOUBTFUL - Monero - Privacy coin, used to hide transactions, scholars differ",
+    "ZEC": "⚠️ DOUBTFUL - Zcash - Privacy coin, hiding transactions",
+    "LUNC": "⚠️ DOUBTFUL - Terra Classic - Collapsed project, pure speculation",
+    "LUNA": "⚠️ DOUBTFUL - Terra - Collapsed once, high risk",
+    "KAS": "✅ HALAL - Kaspa - Fast payments, like Bitcoin",
+    "HBAR": "✅ HALAL - Hedera - Used by companies for payments",
+    "VET": "✅ HALAL - VeChain - Supply chain tracking",
+    "FET": "✅ HALAL - Fetch.ai - AI + blockchain",
+    "RENDER": "✅ HALAL - Render - Rent computer power for graphics",
+    "INJ": "✅ HALAL - Injective - Trading blockchain",
+    "SEI": "✅ HALAL - Sei - Trading blockchain",
+    "TIA": "✅ HALAL - Celestia - Helps blockchains scale",
+    "JUP": "✅ HALAL - Jupiter - Solana exchange token, Spot only",
+    "PYTH": "✅ HALAL - Pyth - Price data for blockchains",
+}
 }
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
@@ -164,6 +179,9 @@ def handle(text, chat_id):
         parts = text.split()
         city = parts[1] if len(parts) > 1 else "Kano"
         send(chat_id, get_prayer(city))
+    elif text == "/halal list":
+        msg = "📋 ALL COINS:\n\n✅ HALAL:\nBTC ETH SOL XRP ADA LINK AVAX DOT LTC MATIC TRX XLM ATOM NEAR ALGO ARB OP SUI APT KAS HBAR VET FET RENDER INJ SEI TIA JUP PYTH\n\n⚠️ DOUBTFUL:\nUSDT USDC BNB DOGE SHIB PEPE WIF BONK FLOKI XMR ZEC LUNC LUNA\n\n❌ HARAM:\nAAVE COMP MKR LDO CAKE RLB FUN WIN\n\nCheck one: /halal BTC"
+        send(chat_id, msg)
     elif text.startswith("/halal"):
         try:
             coin = text.split()[1].upper()
