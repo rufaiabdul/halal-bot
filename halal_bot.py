@@ -7,16 +7,50 @@ from flask import Flask, request
 ALERTS = {}
 
 HALAL_COINS = {
-    "BTC": ("Halal ✅", "Bitcoin is generally considered Halal - it's a decentralised store of value, no interest involved."),
-    "ETH": ("Halal ✅", "Ethereum is generally considered Halal - utility network, staking rewards are debated by scholars."),
-    "SOL": ("Halal ✅", "Solana is generally considered Halal - utility blockchain."),
-    "USDT": ("Doubtful ⚠️", "USDT is a stablecoin. Some scholars say Halal as a dollar substitute, others avoid due to interest-backed reserves."),
-    "USDC": ("Doubtful ⚠️", "Similar to USDT - backed by USD reserves that may earn interest."),
-    "XRP": ("Halal ✅", "XRP is generally considered Halal - payments utility token."),
-    "ADA": ("Halal ✅", "Cardano is generally considered Halal - utility blockchain."),
-    "DOGE": ("Halal ✅", "Dogecoin is generally considered Halal, but very high risk / speculation."),
-    "BNB": ("Doubtful ⚠️", "BNB has exchange / fee discount utility, but Binance Earn involves interest - scholars differ."),
-    "SHIB": ("Doubtful ⚠️", "Meme coin, no real utility - scholars advise avoiding pure speculation."),
+    # ========= HALAL - Safe to trade on Spot =========
+    "BTC": "✅ HALAL - Bitcoin - Digital gold, real use",
+    "ETH": "✅ HALAL - Ethereum - Smart contracts",
+    "SOL": "✅ HALAL - Solana - Fast blockchain",
+    "XRP": "✅ HALAL - Ripple - Bank payments",
+    "ADA": "✅ HALAL - Cardano - Smart contracts",
+    "LINK": "✅ HALAL - Chainlink - Data for blockchains",
+    "AVAX": "✅ HALAL - Avalanche - Smart contracts",
+    "DOT": "✅ HALAL - Polkadot - Connects blockchains",
+    "LTC": "✅ HALAL - Litecoin - Payments, like Bitcoin",
+    "MATIC": "✅ HALAL - Polygon - Helps Ethereum scale",
+    "TRX": "✅ HALAL - Tron - Payments",
+    "XLM": "✅ HALAL - Stellar - Sending money",
+    "ATOM": "✅ HALAL - Cosmos - Connects blockchains",
+    "NEAR": "✅ HALAL - Near - Smart contracts",
+    "ALGO": "✅ HALAL - Algorand - Payments",
+    "ARB": "✅ HALAL - Arbitrum - Helps Ethereum scale",
+    "OP": "✅ HALAL - Optimism - Helps Ethereum scale",
+    "SUI": "✅ HALAL - Sui - Smart contracts",
+    "APT": "✅ HALAL - Aptos - Smart contracts",
+
+    # ========= DOUBTFUL - Avoid if you can =========
+    "USDT": "⚠️ DOUBTFUL - Tether - It's dollars, interest involved. Use only to swap, don't hold long",
+    "USDC": "⚠️ DOUBTFUL - USD Coin - Same as USDT",
+    "BNB": "⚠️ DOUBTFUL - Binance Coin - Exchange token, has staking/interest",
+    "DOGE": "⚠️ DOUBTFUL - Dogecoin - Meme, no real use",
+    "SHIB": "⚠️ DOUBTFUL - Shiba Inu - Meme, pure speculation",
+    "PEPE": "⚠️ DOUBTFUL - Pepe - Meme, pure gamble",
+    "WIF": "⚠️ DOUBTFUL - Dogwifhat - Meme",
+    "BONK": "⚠️ DOUBTFUL - Bonk - Meme",
+    "FLOKI": "⚠️ DOUBTFUL - Floki - Meme",
+
+    # ========= HARAM - DO NOT TRADE =========
+    "AAVE": "❌ HARAM - Aave - Lending with interest (Riba)",
+    "COMP": "❌ HARAM - Compound - Lending with interest (Riba)",
+    "MKR": "❌ HARAM - Maker - Lending / interest + DAI is interest-based",
+    "LDO": "❌ HARAM - Lido - Staking with interest",
+    "STETH": "❌ HARAM - Staked ETH - Interest from staking",
+    "CAKE": "❌ HARAM - PancakeSwap - Yield farming / interest",
+    "UNI": "❌ HARAM - Uniswap - If you provide liquidity you earn interest/fees from haram pools",
+    "SUSHI": "❌ HARAM - SushiSwap - Same as UNI, interest / yield",
+    "RLB": "❌ HARAM - Rollbit - Gambling / Casino coin",
+    "FUN": "❌ HARAM - FunToken - Gambling / Casino",
+    "WIN": "❌ HARAM - Wink - Gambling / Casino",
 }
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 BASE = f"https://api.telegram.org/bot{BOT_TOKEN}"
