@@ -94,21 +94,34 @@ def get_signal(symbol):
         change = ((now - yesterday_close) / yesterday_close) * 100
 
         # ===== NEW: SL/TP CALCULATOR =====
-        if change > 0.5:
+        if change > 0.2:
             # BUY trade
             signal_text = "🟢 BUY - Small uptrend" if change <= 2 else "🟢 STRONG BUY MOMENTUM"
             sl = now * 0.98  # -2%
             tp = now * 1.04  # +4%
             direction = "BUY"
-        elif change < -2:
+        elif change < -0.2:
             # SELL / WAIT trade - we give SL/TP for short, but for Spot we say WAIT
             signal_text = "🔴 SELL / WAIT - Falling"
             sl = now * 1.02  # +2% if you short
             tp = now * 0.96  # -4%
             direction = "SELL"
         else:
-            # HOLD - no SL/TP
-            return f"{s}: ${now:,.2f} (24h: {change:.1f}%)\nSIGNAL: 🟡 HOLD / WAIT - Sideways\nTime limit: Wait for breakout, check again in 2h."
+    # HOLD but still give small range for scalping
+    sl = now * 0.99  # -1%
+    tp = now * 1.015 # +1.5%
+    amount = 10 / now
+    risk = abs(now - sl) * amount
+    reward = abs(tp - now) * amount
+    return f"""{s}: ${now:,.2f} (24h: {change:.1f}%)
+SIGNAL: 🟡 HOLD / WAIT - Sideways
+Time limit: Wait for breakout, check again in 2h.
+
+Range Trade (Small):
+Entry: ${now:,.2f}
+SL: ${sl:,.2f}
+TP: ${tp:,.2f}
+With $10: Risk ${risk:.2f} / Reward ${reward:.2f}"""
         
         # For $10 example
         amount = 10 / now
