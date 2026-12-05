@@ -92,18 +92,48 @@ def get_signal(symbol):
         c = requests.get(f"https://api.exchange.coinbase.com/products/{s}-USD/candles?granularity=86400", timeout=10).json()
         yesterday_close = float(c[1][4])
         change = ((now - yesterday_close) / yesterday_close) * 100
-        if change > 2:
-            return f"{s}: ${now:,.2f} (24h: +{change:.1f}%)\nSIGNAL: 🟢 STRONG BUY MOMENTUM\nTime limit: Good for next 1-2 hours, take profit in 2-4h. Avoid leverage."
-        elif change > 0.5:
-            return f"{s}: ${now:,.2f} (24h: +{change:.1f}%)\nSIGNAL: 🟢 BUY - Small uptrend\nTime limit: Good for next 2-4 hours."
+
+        # ===== NEW: SL/TP CALCULATOR =====
+        if change > 0.5:
+            # BUY trade
+            signal_text = "🟢 BUY - Small uptrend" if change <= 2 else "🟢 STRONG BUY MOMENTUM"
+            sl = now * 0.98  # -2%
+            tp = now * 1.04  # +4%
+            direction = "BUY"
         elif change < -2:
-            return f"{s}: ${now:,.2f} (24h: {change:.1f}%)\nSIGNAL: 🔴 SELL / WAIT - Falling\nTime limit: Don't buy now, wait 4-6h."
+            # SELL / WAIT trade - we give SL/TP for short, but for Spot we say WAIT
+            signal_text = "🔴 SELL / WAIT - Falling"
+            sl = now * 1.02  # +2% if you short
+            tp = now * 0.96  # -4%
+            direction = "SELL"
         else:
+            # HOLD - no SL/TP
             return f"{s}: ${now:,.2f} (24h: {change:.1f}%)\nSIGNAL: 🟡 HOLD / WAIT - Sideways\nTime limit: Wait for breakout, check again in 2h."
+        
+        # For $10 example
+        amount = 10 / now
+        risk = abs(now - sl) * amount
+        reward = abs(tp - now) * amount
+
+        # For SELL, we warn not to short on Spot
+        extra = ""
+        if direction == "SELL":
+            extra = "\n⚠️ For Spot: DON'T BUY NOW. Wait 4-6h. SL/TP above is if you were shorting."
+        
+        return f"""{s}: ${now:,.2f} (24h: {change:+.1f}%)
+SIGNAL: {signal_text}
+Time limit: Good for next 2-4 hours.
+
+Entry: ${now:,.2f}
+SL: ${sl:,.2f}
+TP: ${tp:,.2f}
+With $10: Risk ${risk:.2f} / Reward ${reward:.2f}
+Copy SL/TP to Bybit Spot{extra}"""
+        # ===== END NEW =====
+
     except Exception as e:
         print("SIGNAL FAIL", e)
         return f"Could not get signal for {symbol}"
-
 def get_prayer(city="Kano"):
     try:
         r = requests.get(f"https://api.aladhan.com/v1/timingsByCity?city={city}&country=Nigeria&method=5", timeout=10)
