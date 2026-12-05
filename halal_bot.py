@@ -3,6 +3,8 @@ import requests
 import threading
 import time
 from flask import Flask
+from datetime import datetime
+import pytz
 
 ALERTS = {}
 TRACKS = {}
@@ -58,7 +60,6 @@ HALAL_COINS = {
     "TIA": "✅ HALAL - Celestia - Helps blockchains scale",
     "JUP": "✅ HALAL - Jupiter - Solana exchange token, Spot only",
     "PYTH": "✅ HALAL - Pyth - Price data for blockchains",
-    # NEW: GOLD, SILVER, STOCKS
     "GOLD": "✅ HALAL - Gold - Physical gold, best store of value",
     "XAU": "✅ HALAL - Gold",
     "SILVER": "✅ HALAL - Silver - Physical silver",
@@ -74,7 +75,6 @@ HALAL_COINS = {
     "NFLX": "⚠️ DOUBTFUL - Netflix - Entertainment, mixed content",
 }
 
-# Map for Yahoo Finance (for Gold, Stocks)
 YAHOO_MAP = {
     "GOLD": "GC=F", "XAU": "GC=F",
     "SILVER": "SI=F", "XAG": "SI=F",
@@ -99,14 +99,12 @@ def send(chat_id, text):
         print("SEND FAIL", e)
 
 def get_yahoo_data(yahoo_symbol):
-    # Returns (price, yesterday_close)
     try:
         url = f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_symbol}?range=2d&interval=1d"
         headers = {"User-Agent": "Mozilla/5.0"}
         r = requests.get(url, headers=headers, timeout=10).json()
         result = r["chart"]["result"][0]
         closes = result["indicators"]["quote"][0]["close"]
-        # Last close = today price, previous = yesterday
         closes = [c for c in closes if c is not None]
         if len(closes) >= 2:
             return closes[-1], closes[-2]
@@ -117,17 +115,24 @@ def get_yahoo_data(yahoo_symbol):
         print("YAHOO FAIL", e)
         return None, None
 
-def get_price(symbol):
+def get_price_value(symbol):
     try:
         s = symbol.upper()
         if s in YAHOO_MAP:
             price, _ = get_yahoo_data(YAHOO_MAP[s])
-            if price:
-                return f"{s}: ${price:,.2f}"
-            return None
+            return price
         r = requests.get(f"https://api.coinbase.com/v2/prices/{s}-USD/spot", timeout=10).json()
-        price = float(r["data"]["amount"])
-        return f"{s}: ${price:,.2f}"
+        return float(r["data"]["amount"])
+    except:
+        return None
+
+def get_price(symbol):
+    try:
+        s = symbol.upper()
+        price = get_price_value(s)
+        if price:
+            return f"{s}: ${price:,.2f}"
+        return None
     except Exception as e:
         print("PRICE FAIL", e)
         return None
@@ -173,7 +178,6 @@ def get_signal(symbol):
         amount = 10 / now if now < 1000 else 10 / now
         risk = abs(now - sl) * (10 / now)
         reward = abs(tp - now) * (10 / now)
-        # For Gold, $10 is too small, show $100 example
         if d["coin"] in ["GOLD", "XAU"]:
             risk = abs(now - sl) * (100 / now)
             reward = abs(tp - now) * (100 / now)
@@ -220,22 +224,87 @@ def get_market():
     best_txt = f"\n\n⭐ BEST TODAY: {best['coin']} ({best['change']:+.1f}%) - Entry ${best['price']:,.2f} SL ${best['sl']:,.2f} TP ${best['tp']:,.2f}" if best else ""
     return f"📊 MARKET OVERVIEW:\n\n{lines}\n{verdict}{best_txt}"
 
+# ===== NEW: SALAH MODE =====
+def get_kano_prayer_dict():
+    try:
+        r = requests.get("https://api.aladhan.com/v1/timingsByCity?city=Kano&country=Nigeria&method=5", timeout=10)
+        t = r.json()["data"]["timings"]
+        return {k: v.split(' ')[0] for k, v in t.items()}
+    except:
+        return {"Fajr": "05:15", "Dhuhr": "12:35", "Asr": "15:55", "Maghrib": "18:20", "Isha": "19:35"}
+
+def is_prayer_time_now():
+    try:
+        tz = pytz.timezone('Africa/Lagos')
+        now = datetime.now(tz)
+        now_min = now.hour * 60 + now.minute
+        prayers = get_kano_prayer_dict()
+        for name in ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"]:
+            p = prayers.get(name, "00:00")
+            h, m = map(int, p.split(':'))
+            p_min = h * 60 + m
+            diff = now_min - p_min
+            if 0 <= diff <= 25:
+                return name
+        return None
+    except:
+        return None
+
 def get_prayer(city="Kano"):
     try:
         r = requests.get(f"https://api.aladhan.com/v1/timingsByCity?city={city}&country=Nigeria&method=5", timeout=10)
         t = r.json()["data"]["timings"]
-        return f"🕌 Prayer Times - {city}:\nFajr: {t['Fajr']}\nDhuhr: {t['Dhuhr']}\nAsr: {t['Asr']}\nMaghrib: {t['Maghrib']}\nIsha: {t['Isha']}"
+        return f"🕌 Prayer Times - {city}:\nFajr: {t['Fajr']}\nDhuhr: {t['Dhuhr']}\nAsr: {t['Asr']}\nMaghrib: {t['Maghrib']}\nIsha: {t['Isha']}\n\n✅ Salah Mode: ON - Bot pauses alerts during prayer (25 mins)"
     except:
         return "Could not get prayer times. Try again."
+
+# ===== NEW: NAIRA GOLD PRICE =====
+def get_usd_ngn_rate():
+    try:
+        r = requests.get("https://open.er-api.com/v6/latest/USD", timeout=10).json()
+        return float(r['rates']['NGN'])
+    except:
+        try:
+            r2 = requests.get("https://api.exchangerate-api.com/v4/latest/USD", timeout=10).json()
+            return float(r2['rates']['NGN'])
+        except:
+            return 1522.0
+
+def get_gold_naira_text():
+    gold = get_price_value("GOLD")
+    rate = get_usd_ngn_rate()
+    if gold is None:
+        return "Gold price not available, try again"
+    per_ounce = gold * rate
+    per_gram = per_ounce / 31.1035
+    per_gram_24k = per_gram
+    per_gram_22k = per_gram * 0.916
+    per_gram_18k = per_gram * 0.75
+    tz = pytz.timezone('Africa/Lagos')
+    now_str = datetime.now(tz).strftime('%H:%M')
+    return (f"🏆 GOLD IN KANO - NAIRA PRICE\n\n"
+            f"💵 GOLD USD: ${gold:,.2f} / oz\n"
+            f"💱 USD/NGN: ₦{rate:,.0f}\n\n"
+            f"🇳🇬 PER OUNCE: ₦{per_ounce:,.0f}\n"
+            f"⚖️ PER GRAM 24K: ₦{per_gram_24k:,.0f}\n"
+            f"⚖️ PER GRAM 22K: ₦{per_gram_22k:,.0f}\n"
+            f"⚖️ PER GRAM 18K: ₦{per_gram_18k:,.0f}\n\n"
+            f"📍 Kano Gold Shop Price (approx, before shop profit)\n"
+            f"🕐 Updated: {now_str} WAT\n"
+            f"Use /goldnaira anytime")
 
 def check_alerts():
     while True:
         try:
             time.sleep(60)
+            # SALAH MODE: Pause all alerts during prayer
+            prayer_now = is_prayer_time_now()
+            if prayer_now:
+                print(f"SALAH MODE PAUSED - {prayer_now}")
+                continue
             for chat_id, lst in list(ALERTS.items()):
                 for coin, target in lst[:]:
                     try:
-                        # Support Yahoo for alerts too
                         if coin in YAHOO_MAP:
                             price, _ = get_yahoo_data(YAHOO_MAP[coin])
                         else:
@@ -275,7 +344,7 @@ def handle(text, chat_id):
     print("HANDLE:", text)
     text = text.strip()
     if text == "/start":
-        send(chat_id, "Assalamu Alaikum! Crypto + Gold + Stocks!\nSend /price BTC or /price GOLD or /price AAPL\n/signal GOLD /market /top /track BTC /halal AAPL /prayer")
+        send(chat_id, "Assalamu Alaikum! Crypto + Gold + Stocks!\nSend /price BTC or /price GOLD or /price AAPL\n/signal GOLD /market /top /track BTC /halal AAPL /prayer\nNEW: /goldnaira - Gold price in Naira per gram\nNEW: /salah - Kano prayer times + Salah Mode")
     elif text.startswith("/price"):
         parts = text.split()
         coin = parts[1] if len(parts) > 1 else "BTC"
@@ -320,7 +389,8 @@ def handle(text, chat_id):
         try:
             parts = text.split()
             amt = float(parts[1])
-            send(chat_id, f"{amt} USDT = {amt*1550:,.0f} NGN (rate ~1550)")
+            rate = get_usd_ngn_rate()
+            send(chat_id, f"{amt} USDT = {amt*rate:,.0f} NGN (rate ₦{rate:,.0f})")
         except:
             send(chat_id, "Use: /convert 100 USDT")
     elif text.startswith("/alert"):
@@ -344,6 +414,10 @@ def handle(text, chat_id):
     elif text == "/clearalerts":
         ALERTS[chat_id] = []
         send(chat_id, "🗑️ All alerts cleared.")
+    elif text == "/goldnaira" or text == "/goldngn" or text == "/gold_naira":
+        send(chat_id, get_gold_naira_text())
+    elif text == "/salah" or text == "/prayer":
+        send(chat_id, get_prayer("Kano"))
     elif text.startswith("/prayer"):
         parts = text.split()
         city = parts[1] if len(parts) > 1 else "Kano"
@@ -375,7 +449,7 @@ def handle(text, chat_id):
                 out += f"{c}: ${d['price']:,.2f} ({d['change']:+.1f}%) - {emoji}\n"
         send(chat_id, out)
     else:
-        send(chat_id, "Send /price BTC or /price GOLD or /signal GOLD or /market or /stocks or /halal GOLD")
+        send(chat_id, "Send /price BTC or /price GOLD or /signal GOLD or /market or /stocks or /halal GOLD\nNEW: /goldnaira - Gold in Naira | /salah - Prayer times")
 
 def listen():
     print("LISTEN STARTED")
