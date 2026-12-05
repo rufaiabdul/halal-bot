@@ -81,8 +81,17 @@ YAHOO_MAP = {
     "OIL": "CL=F",
     "AAPL": "AAPL", "MSFT": "MSFT", "NVDA": "NVDA", "TSLA": "TSLA",
     "AMZN": "AMZN", "GOOGL": "GOOGL", "META": "META", "NFLX": "NFLX",
+    "EURUSD": "EURUSD=X", "GBPUSD": "GBPUSD=X",
+    "USDJPY": "USDJPY=X", "AUDUSD": "AUDUSD=X",
+    "USDCAD": "USDCAD=X", "NZDUSD": "NZDUSD=X",
+    "USDCHF": "USDCHF=X", "EURGBP": "EURGBP=X",
+    "EURJPY": "EURJPY=X", "GBPJPY": "GBPJPY=X",
+    "AUDJPY": "AUDJPY=X", "CADJPY": "CADJPY=X",
+    "CHFJPY": "CHFJPY=X", "EURAUD": "EURAUD=X",
+    "GBPAUD": "GBPAUD=X", "EURCAD": "EURCAD=X",
+    "GBPCHF": "GBPCHF=X", "USDNGN": "USDNGN=X",
+    "EURNGN": "EURNGN=X", "GBPNGN": "GBPNGN=X",
 }
-
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 BASE = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
@@ -468,6 +477,14 @@ def handle(text, chat_id):
             if d:
                 emoji = "🟢 BUY" if d["signal"] == "BUY" else "🔴 SELL" if d["signal"] == "SELL" else "🟡 HOLD"
                 out += f"{c}: ${d['price']:,.2f} ({d['change']:+.1f}%) - {emoji}\n"
+        send(chat_id, out)
+    elif text == "/forex":
+        out = "💱 FOREX - LIVE PRICES:\n\n"
+        for c in ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "NZDUSD", "USDCHF", "EURGBP", "EURJPY", "GBPJPY", "AUDJPY", "CADJPY", "CHFJPY", "EURAUD", "GBPAUD", "EURCAD", "GBPCHF", "USDNGN", "EURNGN", "GBPNGN"]:
+            d = get_signal_data(c)
+            if d:
+                out += f"{c}: {d['price']:,.4f} ({d['change']:+.2f}%)\n"
+        out += "\nUse /price EURUSD or /signal EURUSD"
         send(chat_id, out)
     else:
         send(chat_id, "Send /price BTC or /price GOLD or /signal GOLD or /market or /stocks or /halal GOLD\nNEW: /goldnaira - Gold in Naira | /salah - Prayer times")
