@@ -5,7 +5,7 @@ import time
 from flask import Flask
 from datetime import datetime
 import pytz
-
+daily_users = set()
 ALERTS = {}
 TRACKS = {}
 
@@ -340,7 +340,26 @@ def check_alerts():
             print("ALERT CHECK FAIL", e)
 
 threading.Thread(target=check_alerts, daemon=True).start()
+def daily_gold_loop():
+    sent_today = ""
+    while True:
+        try:
+            time.sleep(60)
+            tz = pytz.timezone('Africa/Lagos')
+            now = datetime.now(tz)
+            today = now.strftime('%Y-%m-%d')
+            if now.hour == 8 and now.minute == 0 and sent_today != today:
+                sent_today = today
+                text = get_gold_naira_text()
+                for cid in list(daily_users):
+                    try:
+                        send(cid, "☀️ Good morning! Daily Gold Price:\n\n" + text)
+                    except:
+                        pass
+        except Exception as e:
+            print("DAILY GOLD FAIL", e)
 
+threading.Thread(target=daily_gold_loop, daemon=True).start()
 def handle(text, chat_id):
     print("HANDLE:", text)
     text = text.strip()
@@ -416,6 +435,7 @@ def handle(text, chat_id):
         ALERTS[chat_id] = []
         send(chat_id, "🗑️ All alerts cleared.")
     elif text == "/goldnaira" or text == "/goldngn" or text == "/gold_naira":
+        daily_users.add(chat_id)
         send(chat_id, get_gold_naira_text())
     elif text == "/salah" or text == "/prayer":
         send(chat_id, get_prayer("Kano"))
