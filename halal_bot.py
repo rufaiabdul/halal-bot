@@ -262,14 +262,15 @@ def get_prayer(city="Kano"):
 def get_usd_ngn_rate():
     try:
         r = requests.get("https://open.er-api.com/v6/latest/USD", timeout=10).json()
-        return float(r['rates']['NGN'])
+        official = float(r['rates']['NGN'])
+        return round(official * 1.075)
     except:
         try:
             r2 = requests.get("https://api.exchangerate-api.com/v4/latest/USD", timeout=10).json()
-            return float(r2['rates']['NGN'])
+            official2 = float(r2['rates']['NGN'])
+            return round(official2 * 1.075)
         except:
-            return 1522.0
-
+            return 1480.0
 def get_gold_naira_text():
     gold = get_price_value("GOLD")
     rate = get_usd_ngn_rate()
