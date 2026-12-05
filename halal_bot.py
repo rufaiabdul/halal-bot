@@ -359,16 +359,46 @@ def daily_gold_loop():
             today = now.strftime('%Y-%m-%d')
             if now.hour == 8 and now.minute == 0 and sent_today != today:
                 sent_today = today
-                text = get_gold_naira_text()
+                text = get_gold_naira_text() + "\n\n" + get_forex_text()
                 for cid in list(daily_users):
                     try:
-                        send(cid, "☀️ Good morning! Daily Gold Price:\n\n" + text)
+                        send(cid, "☀️ Good morning! Daily Gold + Forex:\n\n" + text)
                     except:
                         pass
         except Exception as e:
             print("DAILY GOLD FAIL", e)
 
 threading.Thread(target=daily_gold_loop, daemon=True).start()
+def get_forex_text():
+    out = "💱 FOREX:\n\n"
+    for c in ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "NZDUSD", "USDCHF", "USDNGN"]:
+        d = get_signal_data(c)
+        if d:
+            out += f"{c}: {d['price']:,.4f} ({d['change']:+.2f}%)\n"
+    return out
+
+def get_forex_naira_text():
+    rate = get_usd_ngn_rate()
+    out = "💱 FOREX IN NAIRA - 1 Unit = ?\n\n"
+    try:
+        eurusd = get_signal_data("EURUSD")["price"]
+        gbpusd = get_signal_data("GBPUSD")["price"]
+        audusd = get_signal_data("AUDUSD")["price"]
+        nzdusd = get_signal_data("NZDUSD")["price"]
+        usdjpy = get_signal_data("USDJPY")["price"]
+        usdcad = get_signal_data("USDCAD")["price"]
+        usdchf = get_signal_data("USDCHF")["price"]
+        out += f"1 USD = ₦{rate:,.0f}\n"
+        out += f"1 EUR = ₦{eurusd*rate:,.0f}\n"
+        out += f"1 GBP = ₦{gbpusd*rate:,.0f}\n"
+        out += f"1 AUD = ₦{audusd*rate:,.0f}\n"
+        out += f"1 NZD = ₦{nzdusd*rate:,.0f}\n"
+        out += f"1 CAD = ₦{rate/usdcad:,.0f}\n"
+        out += f"1 CHF = ₦{rate/usdchf:,.0f}\n"
+        out += f"1 JPY = ₦{rate/usdjpy:,.0f}\n"
+    except:
+        out += "Could not get Forex Naira now"
+    return out
 def handle(text, chat_id):
     print("HANDLE:", text)
     text = text.strip()
@@ -478,6 +508,8 @@ def handle(text, chat_id):
                 emoji = "🟢 BUY" if d["signal"] == "BUY" else "🔴 SELL" if d["signal"] == "SELL" else "🟡 HOLD"
                 out += f"{c}: ${d['price']:,.2f} ({d['change']:+.1f}%) - {emoji}\n"
         send(chat_id, out)
+    elif text == "/forexnaira" or text == "/forexngn":
+        send(chat_id, get_forex_naira_text())
     elif text == "/forex":
         out = "💱 FOREX - LIVE PRICES:\n\n"
         for c in ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "NZDUSD", "USDCHF", "EURGBP", "EURJPY", "GBPJPY", "AUDJPY", "CADJPY", "CHFJPY", "EURAUD", "GBPAUD", "EURCAD", "GBPCHF", "USDNGN", "EURNGN", "GBPNGN"]:
