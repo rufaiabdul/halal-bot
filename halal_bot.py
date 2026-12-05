@@ -5,7 +5,7 @@ import time
 from flask import Flask
 
 ALERTS = {}
-TRACKS = {}  # NEW: For SL/TP auto alerts
+TRACKS = {}
 
 HALAL_COINS = {
     "BTC": "✅ HALAL - Bitcoin - Digital gold",
@@ -58,6 +58,29 @@ HALAL_COINS = {
     "TIA": "✅ HALAL - Celestia - Helps blockchains scale",
     "JUP": "✅ HALAL - Jupiter - Solana exchange token, Spot only",
     "PYTH": "✅ HALAL - Pyth - Price data for blockchains",
+    # NEW: GOLD, SILVER, STOCKS
+    "GOLD": "✅ HALAL - Gold - Physical gold, best store of value",
+    "XAU": "✅ HALAL - Gold",
+    "SILVER": "✅ HALAL - Silver - Physical silver",
+    "XAG": "✅ HALAL - Silver",
+    "OIL": "⚠️ DOUBTFUL - Oil - Scholars differ on futures, Spot only",
+    "AAPL": "✅ HALAL - Apple - Phones, computers - Check debt ratio yearly",
+    "MSFT": "✅ HALAL - Microsoft - Software, Windows, Office",
+    "NVDA": "✅ HALAL - Nvidia - Computer chips for AI",
+    "TSLA": "⚠️ DOUBTFUL - Tesla - Cars + Bitcoin + interest debt, scholars differ",
+    "AMZN": "⚠️ DOUBTFUL - Amazon - Has interest income, mixed",
+    "GOOGL": "⚠️ DOUBTFUL - Google - Has interest income, mixed",
+    "META": "⚠️ DOUBTFUL - Meta/Facebook - Ads + interest, mixed",
+    "NFLX": "⚠️ DOUBTFUL - Netflix - Entertainment, mixed content",
+}
+
+# Map for Yahoo Finance (for Gold, Stocks)
+YAHOO_MAP = {
+    "GOLD": "GC=F", "XAU": "GC=F",
+    "SILVER": "SI=F", "XAG": "SI=F",
+    "OIL": "CL=F",
+    "AAPL": "AAPL", "MSFT": "MSFT", "NVDA": "NVDA", "TSLA": "TSLA",
+    "AMZN": "AMZN", "GOOGL": "GOOGL", "META": "META", "NFLX": "NFLX",
 }
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
@@ -75,9 +98,33 @@ def send(chat_id, text):
     except Exception as e:
         print("SEND FAIL", e)
 
+def get_yahoo_data(yahoo_symbol):
+    # Returns (price, yesterday_close)
+    try:
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_symbol}?range=2d&interval=1d"
+        headers = {"User-Agent": "Mozilla/5.0"}
+        r = requests.get(url, headers=headers, timeout=10).json()
+        result = r["chart"]["result"][0]
+        closes = result["indicators"]["quote"][0]["close"]
+        # Last close = today price, previous = yesterday
+        closes = [c for c in closes if c is not None]
+        if len(closes) >= 2:
+            return closes[-1], closes[-2]
+        elif len(closes) == 1:
+            return closes[0], closes[0]
+        return None, None
+    except Exception as e:
+        print("YAHOO FAIL", e)
+        return None, None
+
 def get_price(symbol):
     try:
         s = symbol.upper()
+        if s in YAHOO_MAP:
+            price, _ = get_yahoo_data(YAHOO_MAP[s])
+            if price:
+                return f"{s}: ${price:,.2f}"
+            return None
         r = requests.get(f"https://api.coinbase.com/v2/prices/{s}-USD/spot", timeout=10).json()
         price = float(r["data"]["amount"])
         return f"{s}: ${price:,.2f}"
@@ -86,26 +133,24 @@ def get_price(symbol):
         return None
 
 def get_signal_data(symbol):
-    # Helper - returns dict for reuse in /signal, /top, /market, /track
     try:
         s = symbol.upper()
-        r = requests.get(f"https://api.coinbase.com/v2/prices/{s}-USD/spot", timeout=10).json()
-        now = float(r["data"]["amount"])
-        c = requests.get(f"https://api.exchange.coinbase.com/products/{s}-USD/candles?granularity=86400", timeout=10).json()
-        yesterday_close = float(c[1][4])
+        if s in YAHOO_MAP:
+            now, yesterday_close = get_yahoo_data(YAHOO_MAP[s])
+            if now is None:
+                return None
+        else:
+            r = requests.get(f"https://api.coinbase.com/v2/prices/{s}-USD/spot", timeout=10).json()
+            now = float(r["data"]["amount"])
+            c = requests.get(f"https://api.exchange.coinbase.com/products/{s}-USD/candles?granularity=86400", timeout=10).json()
+            yesterday_close = float(c[1][4])
         change = ((now - yesterday_close) / yesterday_close) * 100
         if change > 0.2:
-            signal = "BUY"
-            sl = now * 0.98
-            tp = now * 1.04
+            signal = "BUY"; sl = now * 0.98; tp = now * 1.04
         elif change < -0.2:
-            signal = "SELL"
-            sl = now * 1.02
-            tp = now * 0.96
+            signal = "SELL"; sl = now * 1.02; tp = now * 0.96
         else:
-            signal = "HOLD"
-            sl = now * 0.99
-            tp = now * 1.015
+            signal = "HOLD"; sl = now * 0.99; tp = now * 1.015
         return {"coin": s, "price": now, "change": change, "signal": signal, "sl": sl, "tp": tp}
     except:
         return None
@@ -115,22 +160,31 @@ def get_signal(symbol):
         d = get_signal_data(symbol)
         if not d:
             return f"Could not get signal for {symbol}"
-        now = d["price"]
-        change = d["change"]
-        sl = d["sl"]
-        tp = d["tp"]
+        now = d["price"]; change = d["change"]; sl = d["sl"]; tp = d["tp"]
         if d["signal"] == "BUY":
             signal_text = "🟢 BUY - Small uptrend" if change <= 2 else "🟢 STRONG BUY MOMENTUM"
-            extra = "\nCopy SL/TP to Bybit Spot"
+            extra = "\nCopy SL/TP to Bybit Spot" if d["coin"] not in YAHOO_MAP else "\nFor Gold/Stocks: Spot only, no leverage"
         elif d["signal"] == "SELL":
             signal_text = "🔴 SELL / WAIT - Falling"
             extra = "\n⚠️ For Spot: DON'T BUY NOW. Wait 4-6h."
         else:
             signal_text = "🟡 HOLD / WAIT - Sideways"
             extra = "\nRange Trade (Small) - Wait for breakout, check again in 2h."
-        amount = 10 / now
-        risk = abs(now - sl) * amount
-        reward = abs(tp - now) * amount
+        amount = 10 / now if now < 1000 else 10 / now
+        risk = abs(now - sl) * (10 / now)
+        reward = abs(tp - now) * (10 / now)
+        # For Gold, $10 is too small, show $100 example
+        if d["coin"] in ["GOLD", "XAU"]:
+            risk = abs(now - sl) * (100 / now)
+            reward = abs(tp - now) * (100 / now)
+            return f"""{d['coin']}: ${now:,.2f} (24h: {change:+.1f}%)
+SIGNAL: {signal_text}
+Time limit: Good for next 2-4 hours.
+
+Entry: ${now:,.2f}
+SL: ${sl:,.2f}
+TP: ${tp:,.2f}
+With $100: Risk ${risk:.2f} / Reward ${reward:.2f}{extra}"""
         return f"""{d['coin']}: ${now:,.2f} (24h: {change:+.1f}%)
 SIGNAL: {signal_text}
 Time limit: Good for next 2-4 hours.
@@ -144,12 +198,8 @@ With $10: Risk ${risk:.2f} / Reward ${reward:.2f}{extra}"""
         return f"Could not get signal for {symbol}"
 
 def get_market():
-    # NEW: /market overview
-    coins = ["BTC", "ETH", "SOL", "LINK", "XRP"]
-    greens = 0
-    reds = 0
-    lines = ""
-    best = None
+    coins = ["BTC", "ETH", "SOL", "LINK", "XRP", "GOLD"]
+    greens = 0; reds = 0; lines = ""; best = None
     for c in coins:
         d = get_signal_data(c)
         if d:
@@ -182,39 +232,37 @@ def check_alerts():
     while True:
         try:
             time.sleep(60)
-            # OLD price alerts
             for chat_id, lst in list(ALERTS.items()):
                 for coin, target in lst[:]:
                     try:
-                        r = requests.get(f"https://api.coinbase.com/v2/prices/{coin}-USD/spot", timeout=10).json()
-                        price = float(r["data"]["amount"])
-                        if abs(price - target) / target < 0.005 or (price >= target and target > 0):
+                        # Support Yahoo for alerts too
+                        if coin in YAHOO_MAP:
+                            price, _ = get_yahoo_data(YAHOO_MAP[coin])
+                        else:
+                            r = requests.get(f"https://api.coinbase.com/v2/prices/{coin}-USD/spot", timeout=10).json()
+                            price = float(r["data"]["amount"])
+                        if price and (abs(price - target) / target < 0.005 or (price >= target and target > 0)):
                             send(chat_id, f"🚨 ALERT! {coin} hit ${price:,.2f} - Your target was ${target:,.2f}\nTime to check /signal {coin}")
                             lst.remove((coin, target))
                     except:
                         pass
-            # NEW: SL/TP tracking alerts
             for chat_id, lst in list(TRACKS.items()):
                 for item in lst[:]:
                     try:
                         coin = item["coin"]
-                        r = requests.get(f"https://api.coinbase.com/v2/prices/{coin}-USD/spot", timeout=10).json()
-                        price = float(r["data"]["amount"])
-                        # For BUY track: TP if price >= TP, SL if price <= SL
-                        if item["signal"] == "BUY":
+                        if coin in YAHOO_MAP:
+                            price, _ = get_yahoo_data(YAHOO_MAP[coin])
+                        else:
+                            r = requests.get(f"https://api.coinbase.com/v2/prices/{coin}-USD/spot", timeout=10).json()
+                            price = float(r["data"]["amount"])
+                        if price is None:
+                            continue
+                        if item["signal"] in ["BUY", "HOLD"]:
                             if price >= item["tp"]:
-                                send(chat_id, f"🎉 TP HIT! {coin} hit ${price:,.2f}\nYour TP was ${item['tp']:,.2f}\nTake profit now on Bybit! Alhamdulillah profit!")
+                                send(chat_id, f"🎉 TP HIT! {coin} hit ${price:,.2f}\nYour TP was ${item['tp']:,.2f}\nTake profit now! Alhamdulillah profit!")
                                 lst.remove(item)
                             elif price <= item["sl"]:
-                                send(chat_id, f"⚠️ SL HIT! {coin} dropped to ${price:,.2f}\nYour SL was ${item['sl']:,.2f}\nExit to protect capital. Don't chase.")
-                                lst.remove(item)
-                        # For HOLD track: similar
-                        elif item["signal"] == "HOLD":
-                            if price >= item["tp"]:
-                                send(chat_id, f"🎉 TP HIT! {coin} hit ${price:,.2f}\nYour TP was ${item['tp']:,.2f}\nTake profit!")
-                                lst.remove(item)
-                            elif price <= item["sl"]:
-                                send(chat_id, f"⚠️ SL HIT! {coin} dropped to ${price:,.2f}\nYour SL was ${item['sl']:,.2f}")
+                                send(chat_id, f"⚠️ SL HIT! {coin} dropped to ${price:,.2f}\nYour SL was ${item['sl']:,.2f}\nExit to protect capital.")
                                 lst.remove(item)
                     except:
                         pass
@@ -227,13 +275,15 @@ def handle(text, chat_id):
     print("HANDLE:", text)
     text = text.strip()
     if text == "/start":
-        send(chat_id, "Assalamu Alaikum! Send /price BTC or /signal BTC or /market or /top or /track BTC or /halal BTC or /prayer")
+        send(chat_id, "Assalamu Alaikum! Crypto + Gold + Stocks!\nSend /price BTC or /price GOLD or /price AAPL\n/signal GOLD /market /top /track BTC /halal AAPL /prayer")
     elif text.startswith("/price"):
         parts = text.split()
         coin = parts[1] if len(parts) > 1 else "BTC"
         p = get_price(coin)
         if p:
             send(chat_id, p)
+        else:
+            send(chat_id, f"Could not get price for {coin}")
     elif text.startswith("/signal"):
         parts = text.split()
         coin = parts[1] if len(parts) > 1 else "BTC"
@@ -248,10 +298,10 @@ def handle(text, chat_id):
             if not d:
                 send(chat_id, "Could not get signal to track")
             elif d["signal"] == "SELL":
-                send(chat_id, f"{coin} is SELL/WAIT now. No need to track. Wait for BUY signal. Use /alert {coin} 0 to set price alert instead.")
+                send(chat_id, f"{coin} is SELL/WAIT now. No need to track. Wait for BUY signal. Use /alert {coin} <price> to set price alert.")
             else:
                 TRACKS.setdefault(chat_id, []).append(d)
-                send(chat_id, f"✅ TRACKING {coin}:\nEntry: ${d['price']:,.2f}\nSL: ${d['sl']:,.2f}\nTP: ${d['tp']:,.2f}\n\nI will ping you when SL or TP hits. No need to keep checking.")
+                send(chat_id, f"✅ TRACKING {coin}:\nEntry: ${d['price']:,.2f}\nSL: ${d['sl']:,.2f}\nTP: ${d['tp']:,.2f}\n\nI will ping you when SL or TP hits.")
         except:
             send(chat_id, "Use: /track BTC")
     elif text == "/tracks":
@@ -281,7 +331,7 @@ def handle(text, chat_id):
             ALERTS.setdefault(chat_id, []).append((coin, target))
             send(chat_id, f"✅ Alert set: I will ping you when {coin} hits ${target:,.2f}")
         except:
-            send(chat_id, "Use: /alert BTC 65000")
+            send(chat_id, "Use: /alert BTC 65000 or /alert GOLD 2600")
     elif text == "/alerts":
         lst = ALERTS.get(chat_id, [])
         if not lst:
@@ -299,25 +349,33 @@ def handle(text, chat_id):
         city = parts[1] if len(parts) > 1 else "Kano"
         send(chat_id, get_prayer(city))
     elif text == "/halal list":
-        msg = "📋 ALL COINS:\n\n✅ HALAL:\nBTC ETH SOL XRP ADA LINK AVAX DOT LTC MATIC TRX XLM ATOM NEAR ALGO ARB OP SUI APT KAS HBAR VET FET RENDER INJ SEI TIA JUP PYTH\n\n⚠️ DOUBTFUL:\nUSDT USDC BNB DOGE SHIB PEPE WIF BONK FLOKI XMR ZEC LUNC LUNA\n\n❌ HARAM:\nAAVE COMP MKR LDO CAKE RLB FUN WIN\n\nCheck one: /halal BTC"
+        msg = "📋 ALL COINS:\n\n✅ HALAL:\nBTC ETH SOL XRP ADA LINK AVAX DOT LTC MATIC TRX XLM ATOM NEAR ALGO ARB OP SUI APT KAS HBAR VET FET RENDER INJ SEI TIA JUP PYTH\n\n⚠️ DOUBTFUL:\nUSDT USDC BNB DOGE SHIB PEPE WIF BONK FLOKI XMR ZEC LUNC LUNA\n\n❌ HARAM:\nAAVE COMP MKR LDO CAKE RLB FUN WIN\n\nGOLD / STOCKS:\n✅ GOLD SILVER AAPL MSFT NVDA\n⚠️ TSLA AMZN GOOGL META NFLX OIL\n\nCheck one: /halal GOLD or /halal AAPL"
         send(chat_id, msg)
     elif text.startswith("/halal"):
         try:
             coin = text.split()[1].upper()
-            result = HALAL_COINS.get(coin, "❓ I don't have a ruling for this coin yet.")
+            result = HALAL_COINS.get(coin, "❓ I don't have a ruling for this yet.")
             send(chat_id, f"{coin}: {result}\n\nThis is general info, not a fatwa. Ask a scholar for your situation.")
         except:
-            send(chat_id, "Use: /halal BTC")
+            send(chat_id, "Use: /halal BTC or /halal GOLD")
     elif text == "/top":
-        out = "🏆 TOP 5 SIGNALS:\n\n"
-        for c in ["BTC", "ETH", "SOL", "LINK", "XRP"]:
+        out = "🏆 TOP 5 SIGNALS + GOLD:\n\n"
+        for c in ["BTC", "ETH", "SOL", "LINK", "XRP", "GOLD"]:
             d = get_signal_data(c)
             if d:
                 emoji = "🟢 BUY" if d["signal"] == "BUY" else "🔴 SELL" if d["signal"] == "SELL" else "🟡 HOLD"
                 out += f"{c}: ${d['price']:,.2f} ({d['change']:+.1f}%) - {emoji}\nEntry ${d['price']:,.2f} SL ${d['sl']:,.2f} TP ${d['tp']:,.2f}\n\n"
         send(chat_id, out)
+    elif text == "/stocks":
+        out = "📈 STOCKS:\n\n"
+        for c in ["AAPL", "MSFT", "NVDA", "TSLA", "GOLD", "SILVER"]:
+            d = get_signal_data(c)
+            if d:
+                emoji = "🟢 BUY" if d["signal"] == "BUY" else "🔴 SELL" if d["signal"] == "SELL" else "🟡 HOLD"
+                out += f"{c}: ${d['price']:,.2f} ({d['change']:+.1f}%) - {emoji}\n"
+        send(chat_id, out)
     else:
-        send(chat_id, "Send /price BTC or /signal BTC or /market or /top or /track BTC or /halal BTC or /prayer")
+        send(chat_id, "Send /price BTC or /price GOLD or /signal GOLD or /market or /stocks or /halal GOLD")
 
 def listen():
     print("LISTEN STARTED")
