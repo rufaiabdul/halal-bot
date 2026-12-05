@@ -93,46 +93,26 @@ def get_signal(symbol):
         yesterday_close = float(c[1][4])
         change = ((now - yesterday_close) / yesterday_close) * 100
 
-        # ===== NEW: SL/TP CALCULATOR =====
         if change > 0.2:
-            # BUY trade
             signal_text = "🟢 BUY - Small uptrend" if change <= 2 else "🟢 STRONG BUY MOMENTUM"
-            sl = now * 0.98  # -2%
-            tp = now * 1.04  # +4%
-            direction = "BUY"
+            sl = now * 0.98
+            tp = now * 1.04
+            extra = "\nCopy SL/TP to Bybit Spot"
         elif change < -0.2:
-            # SELL / WAIT trade - we give SL/TP for short, but for Spot we say WAIT
             signal_text = "🔴 SELL / WAIT - Falling"
-            sl = now * 1.02  # +2% if you short
-            tp = now * 0.96  # -4%
-            direction = "SELL"
+            sl = now * 1.02
+            tp = now * 0.96
+            extra = "\n⚠️ For Spot: DON'T BUY NOW. Wait 4-6h."
         else:
-    # HOLD but still give small range for scalping
-    sl = now * 0.99  # -1%
-    tp = now * 1.015 # +1.5%
-    amount = 10 / now
-    risk = abs(now - sl) * amount
-    reward = abs(tp - now) * amount
-    return f"""{s}: ${now:,.2f} (24h: {change:.1f}%)
-SIGNAL: 🟡 HOLD / WAIT - Sideways
-Time limit: Wait for breakout, check again in 2h.
+            signal_text = "🟡 HOLD / WAIT - Sideways"
+            sl = now * 0.99
+            tp = now * 1.015
+            extra = "\nRange Trade (Small) - Wait for breakout, check again in 2h."
 
-Range Trade (Small):
-Entry: ${now:,.2f}
-SL: ${sl:,.2f}
-TP: ${tp:,.2f}
-With $10: Risk ${risk:.2f} / Reward ${reward:.2f}"""
-        
-        # For $10 example
         amount = 10 / now
         risk = abs(now - sl) * amount
         reward = abs(tp - now) * amount
 
-        # For SELL, we warn not to short on Spot
-        extra = ""
-        if direction == "SELL":
-            extra = "\n⚠️ For Spot: DON'T BUY NOW. Wait 4-6h. SL/TP above is if you were shorting."
-        
         return f"""{s}: ${now:,.2f} (24h: {change:+.1f}%)
 SIGNAL: {signal_text}
 Time limit: Good for next 2-4 hours.
@@ -140,13 +120,12 @@ Time limit: Good for next 2-4 hours.
 Entry: ${now:,.2f}
 SL: ${sl:,.2f}
 TP: ${tp:,.2f}
-With $10: Risk ${risk:.2f} / Reward ${reward:.2f}
-Copy SL/TP to Bybit Spot{extra}"""
-        # ===== END NEW =====
+With $10: Risk ${risk:.2f} / Reward ${reward:.2f}{extra}"""
 
     except Exception as e:
         print("SIGNAL FAIL", e)
         return f"Could not get signal for {symbol}"
+
 def get_prayer(city="Kano"):
     try:
         r = requests.get(f"https://api.aladhan.com/v1/timingsByCity?city={city}&country=Nigeria&method=5", timeout=10)
