@@ -13,6 +13,7 @@ daily_users = set()
 ALERTS = {}
 TRACKS = {}
 PRICE_CACHE = {}
+IS_FALLBACK = set()
 
 # HARAM - Blocked, bot will refuse these
 HARAM_SET = {
@@ -39,14 +40,13 @@ HARAM_REASON = {
     "WIN": "Wink - Gambling",
 }
 
-# LAST-KNOWN NGX CLOSES - so bot NEVER says unavailable (7 Dec 2026, from NGX / StockAnalysis / Kobo)
-# MTNN = 796 verified. Others = last close from NGX, bot will update when live works.
+# LAST-KNOWN NGX CLOSES - updated 7 Dec 2026 from live StockAnalysis/Kobo
 FALLBACK_NGX = {
     "MTNN": (796.00, 796.00),
-    "JAIZBANK": (3.20, 3.20),
-    "BUAFOODS": (482.00, 482.00),
-    "SEPLAT": (5950.00, 5950.00),
-    "PRESCO": (1280.00, 1280.00),
+    "JAIZBANK": (6.70, 6.70),
+    "BUAFOODS": (760.60, 760.60),
+    "SEPLAT": (16241.90, 16241.90),
+    "PRESCO": (1656.80, 1656.80),
     "DANGCEM": (515.00, 515.00),
     "BUACEMENT": (512.00, 512.00),
     "NESTLE": (1690.00, 1690.00),
@@ -260,7 +260,6 @@ def get_stockanalysis_ngx(symbol):
             prev = float(m2.group(1)) if m2 else price
             print("STOCKANALYSIS OK", s, price)
             return price, prev
-        # Try Next.js data: "price":796
         m2 = re.search(r'"price":\s*([\d\.]+)', html)
         if m2:
             price = float(m2.group(1))
@@ -320,7 +319,6 @@ def get_yahoo_data(yahoo_symbol):
         if now_ts - ts < 600:
             return val
     result = None
-    # NGX: StockAnalysis FIRST, then Kobo, then Yahoo, then Proxy, then Stooq, then Google, then FALLBACK
     if yahoo_symbol.endswith(".LG"):
         print("TRYING STOCKANALYSIS FOR", yahoo_symbol)
         p1, p2 = get_stockanalysis_ngx(yahoo_symbol)
@@ -356,12 +354,16 @@ def get_yahoo_data(yahoo_symbol):
         p1, p2 = get_google_ngx(yahoo_symbol)
         if p1 is not None:
             result = (p1, p2)
-    # FALLBACK - never return None for NGX, use last known close
     if result is None and yahoo_symbol.endswith(".LG"):
         base = yahoo_symbol.replace(".LG", "")
         if base in FALLBACK_NGX:
             print("USING FALLBACK FOR", base, FALLBACK_NGX[base])
             result = FALLBACK_NGX[base]
+            IS_FALLBACK.add(yahoo_symbol)
+        else:
+            IS_FALLBACK.discard(yahoo_symbol)
+    else:
+        IS_FALLBACK.discard(yahoo_symbol)
     if result is None:
         result = (None, None)
     PRICE_CACHE[yahoo_symbol] = (now_ts, result)
@@ -453,8 +455,7 @@ def get_ngx_signal_text(symbol):
     prayer_now = is_prayer_time_now()
     salah_note = f"\n🕌 SALAH MODE: {prayer_now} now - Pray first, trade after!" if prayer_now else ""
     halal = HALAL_COINS.get(symbol, "")
-    # If price == fallback, warn it's delayed
-    is_fallback = FALLBACK_NGX.get(symbol, (None, None))[0] == now and change == 0
+    is_fallback = YAHOO_MAP.get(symbol, "") in IS_FALLBACK
     fallback_note = "\n⚠️ Price is last known close (delayed) - Live sources blocked, check Trove for live price." if is_fallback else ""
     return f"""{symbol} - {NGX_STOCKS.get(symbol,'')}: ₦{now:,.2f} (24h: {change:+.1f}%)
 SIGNAL: {signal_text}
