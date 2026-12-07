@@ -223,6 +223,30 @@ NGX_EARNINGS = {
     "TOTAL": "Late Feb + Late July",
 }
 
+# ===== NEW: DIVIDEND HUNTER =====
+# (per_share, yield %, pay period, note) - Based on recent NGX history, verify in Trove before buying
+DIVIDENDS = {
+    "MTNN": (15.50, 2.1, "May + Aug - Interim + Final", "Telecom - Pays 2x per year"),
+    "PRESCO": (70.00, 4.2, "June - Final", "Palm Oil - HIGH dividend, best in NGX"),
+    "OKOMUOIL": (25.00, 2.7, "June - Final", "Palm Oil - Strong dividend"),
+    "SEPLAT": (180.00, 1.1, "May + Aug + Nov - Quarterly in USD", "Oil - Pays in Dollars, 3-4x per year"),
+    "DANGCEM": (30.00, 2.3, "June - Final", "Cement - Big dividend"),
+    "BUACEMENT": (2.00, 0.4, "July - Final", "Cement - Low dividend"),
+    "BUAFOODS": (5.50, 0.7, "Aug - Final", "Food - Growing dividend"),
+    "NESTLE": (90.00, 5.3, "May - Final", "Food - HIGH yield, but price high"),
+    "DANGSUGAR": (1.50, 2.4, "July - Final", "Sugar - Small dividend"),
+    "NASCON": (1.00, 1.5, "July - Final", "Salt - Small dividend"),
+    "JAIZBANK": (0.05, 0.8, "May - Final", "Islamic Bank - Small but Halal"),
+    "TRANSCORP": (0.10, 0.2, "July - Final", "Power - Very small dividend"),
+    "TRANSCORPOWER": (1.50, 0.6, "July - Final", "Power - Growing"),
+    "TOTAL": (25.00, 3.8, "June - Final", "Energy - Good dividend"),
+    "CONOIL": (2.00, 1.2, "Aug - Final", "Oil - Small dividend"),
+    "UNILEVER": (2.00, 1.0, "June - Final", "Food - Small dividend"),
+    "VITAFOAM": (1.50, 2.0, "April - Final", "Foam - Decent yield"),
+    "CADBURY": (0.50, 1.0, "June - Final", "Food - Small dividend"),
+    "ARADEL": (20.00, 1.0, "June - Final", "Oil - New listing, growing"),
+}
+
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 BASE = f"https://api.telegram.org/bot{BOT_TOKEN}"
 app = Flask(__name__)
@@ -955,7 +979,6 @@ def get_earnings_text():
     out += "\nUse /earnings MTNN for one stock"
     return out
 
-# ===== FIXED: TROVE FEE SAVER - NOW CHECKS SELL FIRST =====
 def get_feesaver_text(symbol, amount):
     d = get_signal_data(symbol)
     if not d:
@@ -1012,12 +1035,58 @@ def whale_loop():
             pass
 threading.Thread(target=whale_loop, daemon=True).start()
 
+# ===== NEW: DIVIDEND HUNTER =====
+def get_dividend_text():
+    out = "💰 DIVIDEND HUNTER - Get Paid Just For Holding:\n\n"
+    out += "⚠️ RULE: You must OWN the stock BEFORE the qualification date to get dividend. Don't sell before it pays!\n\n"
+    # Sort by yield desc
+    sorted_div = sorted(DIVIDENDS.items(), key=lambda x: x[1][1], reverse=True)
+    for sym, (per, yld, when, note) in sorted_div:
+        d = get_signal_data(sym)
+        price_str = f"₦{d['price']:,.0f}" if d else "₦?"
+        out += f"{sym} {price_str}: ₦{per:.2f}/share ({yld:.1f}% yield) - {when}\n"
+    out += "\n🏆 BEST: PRESCO + NESTLE + TOTAL = Highest yield\nUse /dividend PRESCO 100 to see your payout\nUse /dividendbag to see your bag payout"
+    return out
+
+def get_dividend_one_text(symbol, qty):
+    s = symbol.upper()
+    if s not in DIVIDENDS:
+        return f"❓ No dividend data for {s}.\nTry: /dividend\nTop payers: PRESCO, NESTLE, TOTAL, MTNN, SEPLAT"
+    per, yld, when, note = DIVIDENDS[s]
+    total = per * qty
+    d = get_signal_data(s)
+    price_str = f"₦{d['price']:,.2f}" if d else "?"
+    cost = (d["price"] * qty) if d else 0
+    return f"💰 DIVIDEND - {s} - {NGX_STOCKS.get(s,'')}\n\nPrice Now: {price_str}\nDividend: ₦{per:.2f} per share ({yld:.1f}% yield)\nPays: {when}\nNote: {note}\n\nIf you own {qty:.0f} shares:\nCost to buy: ₦{cost:,.0f}\nYou will get: ₦{total:,.0f} FREE dividend\n\n⚠️ You must hold before qualification date. Check Trove for exact date - dividend amounts change yearly, verify in Trove/annual report.\n\nUse: /dividend {s} 200"
+
+def get_dividendbag_text(chat_id):
+    bag = PORTFOLIO.get(chat_id, [])
+    if not bag:
+        return "💰 Your bag is empty for dividends.\n\nAdd: /add PRESCO 10 @ 1656\nThen /dividendbag shows your free money."
+    total_div = 0
+    lines = "💰 YOUR DIVIDEND BAG - Free Money Coming:\n\n"
+    for item in bag:
+        coin = item["coin"]
+        qty = item["qty"]
+        if coin not in DIVIDENDS:
+            lines += f"{coin}: No dividend data\n"
+            continue
+        per, yld, when, note = DIVIDENDS[coin]
+        div = per * qty
+        total_div += div
+        lines += f"{coin}: {qty:.0f} shares x ₦{per:.2f} = ₦{div:,.0f} ({when})\n"
+    lines += f"\n💸 TOTAL DIVIDEND PER YEAR: ₦{total_div:,.0f}\n"
+    if total_div > 0:
+        lines += f"That's ₦{total_div/12:,.0f} per month FREE - just for holding!\n\n⚠️ Don't sell before dividend date! Check /dividend for dates."
+    lines += "\n\nDividend amounts are estimates from recent years - verify exact amount in Trove before buying."
+    return lines
+
 def handle(text, chat_id):
     print("HANDLE:", text)
     text = text.strip()
     if text == "/start":
         daily_users.add(chat_id)
-        send(chat_id, "Assalamu Alaikum! Crypto + Gold + NGX Stocks - Halal Only, No Haram!\nSend /price BTC or /signal MTNN\n/market /ngx /ngxlist /top /track BTC /halal MTNN /prayer\nNEW: /ngx = ALL 27 NGX | /mybag = Portfolio | /briefing = Morning Briefing | /check MTNN = Halal Check\nNEW: /earnings = NGX Results Calendar | /whale = Whale Alert | /feesaver MTNN 10000 = Fee Saver\nNEW: /goldnaira - Gold price in Naira")
+        send(chat_id, "Assalamu Alaikum! Crypto + Gold + NGX Stocks - Halal Only, No Haram!\nSend /price BTC or /signal MTNN\n/market /ngx /ngxlist /top /track BTC /halal MTNN /prayer\nNEW: /ngx = ALL 27 NGX | /mybag = Portfolio | /briefing = Morning Briefing | /check MTNN = Halal Check\nNEW: /earnings = NGX Results | /whale = Whale Alert | /feesaver MTNN 10000 = Fee Saver\nNEW: /dividend = Dividend Hunter - Get Paid For Holding | /dividendbag = Your Dividend\nNEW: /goldnaira - Gold price in Naira")
     elif text.startswith("/price"):
         parts = text.split()
         coin = parts[1].upper() if len(parts) > 1 else "BTC"
@@ -1243,8 +1312,20 @@ def handle(text, chat_id):
             send(chat_id, get_feesaver_text(coin, amt))
         except:
             send(chat_id, "Use: /feesaver MTNN 10000\nOr: /feesaver SEPLAT 50000")
+    elif text == "/dividend" or text == "/dividends" or text == "/div":
+        send(chat_id, get_dividend_text())
+    elif text == "/dividendbag" or text == "/divbag" or text == "/mydividend":
+        send(chat_id, get_dividendbag_text(chat_id))
+    elif text.startswith("/dividend"):
+        try:
+            parts = text.split()
+            coin = parts[1].upper()
+            qty = float(parts[2]) if len(parts) > 2 else 100
+            send(chat_id, get_dividend_one_text(coin, qty))
+        except:
+            send(chat_id, "Use: /dividend PRESCO 100\nOr: /dividend MTNN 100\nOr: /dividend for all")
     else:
-        send(chat_id, "Send /price BTC or /signal MTNN or /market or /ngx or /halal MTNN\nNEW: /ngx = ALL 27 NGX | /mybag = Portfolio | /briefing = Morning 8:30am | /check MTNN = Halal Check\nNEW: /earnings = NGX Results | /whale = Whale Alert | /feesaver MTNN 10000 = Fee Saver\n/add MTNN 100 @ 796 to track your buy | /goldnaira | /salah")
+        send(chat_id, "Send /price BTC or /signal MTNN or /market or /ngx or /halal MTNN\nNEW: /ngx = ALL 27 NGX | /mybag = Portfolio | /briefing = Morning 8:30am | /check MTNN = Halal Check\nNEW: /earnings = NGX Results | /whale = Whale Alert | /feesaver MTNN 10000 = Fee Saver\nNEW: /dividend = Dividend Hunter | /dividendbag = Your Dividend\n/add MTNN 100 @ 796 to track your buy | /goldnaira | /salah")
 
 def listen():
     print("LISTEN STARTED")
