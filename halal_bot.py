@@ -244,10 +244,10 @@ def get_google_ngx(symbol):
         print("GOOGLE FAIL", symbol, e)
         return None, None
 
-# ===== REAL NGX CHANGE - KOBO 7-DAY + 30-DAY FALLBACK + STOCKANALYSIS API =====
+# ===== REAL NGX CHANGE - KOBO 7D + 30D + YTD FALLBACK + STOCKANALYSIS API =====
 def get_ngx_7d_change(symbol):
     s = symbol.replace(".LG", "")
-    # 1. Kobo page has text: "7-day change of -0.06%" and "30-day change of -6.35%"
+    # 1. Kobo page: "7-day change of -0.06%" / "30-day change of -6.35%" / "year-to-date change of +55.77%"
     try:
         url = f"https://koboterminal.com/stocks/{s}"
         html = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=8).text
@@ -257,12 +257,19 @@ def get_ngx_7d_change(symbol):
             print("KOBO 7D OK", s, val)
             if val != 0:
                 return val
-            # If 7-day is 0, try 30-day so you still see trend
+            # 7D is 0, try 30D
             m30 = re.search(r'30-day change of\s*([+-]?[\d\.]+)%', html)
             if m30:
                 val30 = float(m30.group(1))
                 print("KOBO 30D OK (7D was 0)", s, val30)
-                return val30
+                if val30 != 0:
+                    return val30
+            # 7D + 30D both 0, try YTD
+            m_ytd = re.search(r'year-to-date change of\s*([+-]?[\d\.]+)%', html)
+            if m_ytd:
+                val_ytd = float(m_ytd.group(1))
+                print("KOBO YTD OK (7D+30D were 0)", s, val_ytd)
+                return val_ytd
             return val
         m2 = re.search(r'7-day.*?([+-]?[\d\.]+)%', html, re.DOTALL)
         if m2:
@@ -274,17 +281,34 @@ def get_ngx_7d_change(symbol):
             if m30:
                 val30 = float(m30.group(1))
                 print("KOBO 30D OK2 (7D was 0)", s, val30)
-                return val30
+                if val30 != 0:
+                    return val30
+            m_ytd = re.search(r'year-to-date.*?([+-]?[\d\.]+)%', html, re.DOTALL)
+            if m_ytd:
+                val_ytd = float(m_ytd.group(1))
+                print("KOBO YTD OK2 (7D+30D were 0)", s, val_ytd)
+                return val_ytd
             return val
-        # If no 7-day found at all, try 30-day directly
+        # No 7D at all, try 30D directly
         m30_only = re.search(r'30-day change of\s*([+-]?[\d\.]+)%', html)
         if m30_only:
             val30 = float(m30_only.group(1))
             print("KOBO 30D ONLY OK", s, val30)
+            if val30 != 0:
+                return val30
+            m_ytd_only = re.search(r'year-to-date change of\s*([+-]?[\d\.]+)%', html)
+            if m_ytd_only:
+                return float(m_ytd_only.group(1))
             return val30
+        # No 7D / 30D, try YTD directly
+        m_ytd_only2 = re.search(r'year-to-date change of\s*([+-]?[\d\.]+)%', html)
+        if m_ytd_only2:
+            val_ytd = float(m_ytd_only2.group(1))
+            print("KOBO YTD ONLY OK", s, val_ytd)
+            return val_ytd
     except Exception as e:
         print("KOBO 7D FAIL", s, e)
-    # 2. StockAnalysis API: /api/symbol/s/{ticker}/history?range=1Y&period=Daily
+    # 2. StockAnalysis API
     for ticker in [f"ngx:{s.lower()}", s.lower(), f"ngx-{s.lower()}"]:
         try:
             url = f"https://stockanalysis.com/api/symbol/s/{ticker}/history?range=1Y&period=Daily"
@@ -308,13 +332,13 @@ def get_ngx_7d_change(symbol):
                         print("SA API 7D OK", s, ticker, chg)
                         if chg != 0:
                             return chg
-                        # 7D is 0, try 30D from same closes
                         if len(closes) >= 31:
                             month_ago = closes[30]
                             if month_ago and month_ago > 0:
                                 chg30 = ((today - month_ago) / month_ago) * 100
                                 print("SA API 30D OK (7D was 0)", s, chg30)
-                                return chg30
+                                if chg30 != 0:
+                                    return chg30
                         return chg
             if isinstance(data, list) and len(data) >= 8 and isinstance(data[0], list):
                 closes = [float(x[1]) for x in data]
@@ -500,7 +524,7 @@ def get_signal_data(symbol):
                 chg7 = get_ngx_7d_change(YAHOO_MAP[s])
                 if chg7 is not None:
                     change = chg7
-                    print("NGX 7D/30D CHANGE USED", s, change)
+                    print("NGX 7D/30D/YTD CHANGE USED", s, change)
                 else:
                     change = ((now - yesterday_close) / yesterday_close) * 100 if yesterday_close else 0
             else:
