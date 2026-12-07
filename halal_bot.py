@@ -15,7 +15,6 @@ TRACKS = {}
 PRICE_CACHE = {}
 IS_FALLBACK = set()
 
-# HARAM - Blocked, bot will refuse these
 HARAM_SET = {
     "GTCO", "ZENITHBANK", "UBA", "ACCESSCORP", "FIDELITYBK", "FCMB",
     "STERLINGNG", "WEMABANK",
@@ -40,7 +39,6 @@ HARAM_REASON = {
     "WIN": "Wink - Gambling",
 }
 
-# LAST-KNOWN NGX CLOSES - updated 7 Dec 2026 from live StockAnalysis/Kobo
 FALLBACK_NGX = {
     "MTNN": (796.00, 796.00),
     "JAIZBANK": (6.70, 6.70),
@@ -247,6 +245,48 @@ def get_google_ngx(symbol):
         print("GOOGLE FAIL", symbol, e)
         return None, None
 
+# ===== NEW: REAL % CHANGE FOR NGX =====
+def get_prev_close_from_history(symbol):
+    # Try 1: Stooq CSV gives real daily closes (Date,Open,High,Low,Close)
+    try:
+        s = symbol.replace(".LG", "").lower() + ".ng"
+        url = f"https://stooq.com/q/d/l/?s={s}&i=d"
+        headers = {"User-Agent": "Mozilla/5.0"}
+        txt = requests.get(url, headers=headers, timeout=5).text.strip().splitlines()
+        closes = []
+        for line in txt[1:]:
+            parts = line.split(",")
+            if len(parts) >= 5:
+                try:
+                    closes.append(float(parts[4]))
+                except:
+                    pass
+        if len(closes) >= 2:
+            print("PREV FROM STOOQ", symbol, closes[-2])
+            return closes[-2]
+    except Exception as e:
+        print("PREV STOOQ FAIL", symbol, e)
+    # Try 2: StockAnalysis history page - table has Close column
+    try:
+        s = symbol.replace(".LG", "")
+        url = f"https://stockanalysis.com/stocks/NGX:{s}/history/"
+        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+        html = requests.get(url, headers=headers, timeout=8).text
+        # History table rows: look for closes like 796.00 in <td>
+        # StockAnalysis embeds JSON: "close":796.0
+        vals = re.findall(r'"close":\s*([\d\.]+)', html)
+        if len(vals) >= 2:
+            print("PREV FROM HISTORY JSON", symbol, vals[1])
+            return float(vals[1])
+        # Fallback: find all numbers in table cells that look like prices
+        cells = re.findall(r'<td[^>]*>([\d,]+\.\d{2})</td>', html)
+        if len(cells) >= 2:
+            print("PREV FROM HISTORY TABLE", symbol, cells[1])
+            return float(cells[1].replace(",", ""))
+    except Exception as e:
+        print("PREV HISTORY FAIL", symbol, e)
+    return None
+
 def get_stockanalysis_ngx(symbol):
     try:
         s = symbol.replace(".LG", "")
@@ -254,20 +294,31 @@ def get_stockanalysis_ngx(symbol):
         headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", "Accept": "text/html"}
         html = requests.get(url, headers=headers, timeout=8).text
         m = re.search(r'"regularMarketPrice":\{"raw":([\d\.]+)', html)
+        price = None
+        prev = None
         if m:
             price = float(m.group(1))
             m2 = re.search(r'"regularMarketPreviousClose":\{"raw":([\d\.]+)', html)
-            prev = float(m2.group(1)) if m2 else price
-            print("STOCKANALYSIS OK", s, price)
-            return price, prev
-        m2 = re.search(r'"price":\s*([\d\.]+)', html)
-        if m2:
-            price = float(m2.group(1))
-            if 0.1 < price < 100000:
-                print("STOCKANALYSIS OK2", s, price)
-                return price, price
-        print("STOCKANALYSIS NO PRICE", s, "len", len(html))
-        return None, None
+            if m2:
+                prev = float(m2.group(1))
+        if price is None:
+            m2 = re.search(r'"price":\s*([\d\.]+)', html)
+            if m2:
+                p = float(m2.group(1))
+                if 0.1 < p < 100000:
+                    price = p
+        if price is None:
+            print("STOCKANALYSIS NO PRICE", s)
+            return None, None
+        # If prev is missing or same as price, get real prev from history
+        if prev is None or abs(prev - price) < 0.001:
+            real_prev = get_prev_close_from_history(symbol)
+            if real_prev is not None and real_prev > 0 and abs(real_prev - price) > 0.001:
+                prev = real_prev
+            elif prev is None:
+                prev = price
+        print("STOCKANALYSIS OK", s, price, "prev", prev)
+        return price, prev if prev else price
     except Exception as e:
         print("STOCKANALYSIS FAIL", symbol, e)
         return None, None
@@ -281,8 +332,12 @@ def get_kobo_ngx(symbol):
         m = re.search(r'₦([\d,\.]+)', html)
         if m:
             price = float(m.group(1).replace(",", ""))
-            print("KOBO OK", s, price)
-            return price, price
+            # Kobo only gives current, try to get real prev from history
+            prev = get_prev_close_from_history(symbol)
+            if prev is None or prev <= 0:
+                prev = price
+            print("KOBO OK", s, price, "prev", prev)
+            return price, prev
         print("KOBO NO PRICE", s)
         return None, None
     except Exception as e:
