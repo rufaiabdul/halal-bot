@@ -239,21 +239,19 @@ def get_google_ngx(symbol):
             if prev and prev > 0:
                 return price, prev
             return price, price
-        print("GOOGLE NO PRICE", s)
         return None, None
     except Exception as e:
         print("GOOGLE FAIL", symbol, e)
         return None, None
 
-# ===== NEW: REAL % CHANGE FOR NGX =====
-def get_prev_close_from_history(symbol):
-    # Try 1: Stooq CSV gives real daily closes (Date,Open,High,Low,Close)
+# ===== NGX 5-DAY CHANGE - FIX FOR FLAT DAILY =====
+def get_ngx_closes(symbol):
+    # Returns list of closes, newest last. Try Stooq CSV first, then Yahoo proxy 1mo
+    closes = []
     try:
         s = symbol.replace(".LG", "").lower() + ".ng"
         url = f"https://stooq.com/q/d/l/?s={s}&i=d"
-        headers = {"User-Agent": "Mozilla/5.0"}
-        txt = requests.get(url, headers=headers, timeout=5).text.strip().splitlines()
-        closes = []
+        txt = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=5).text.strip().splitlines()
         for line in txt[1:]:
             parts = line.split(",")
             if len(parts) >= 5:
@@ -261,31 +259,37 @@ def get_prev_close_from_history(symbol):
                     closes.append(float(parts[4]))
                 except:
                     pass
-        if len(closes) >= 2:
-            print("PREV FROM STOOQ", symbol, closes[-2])
-            return closes[-2]
+        if len(closes) >= 3:
+            print("NGX CLOSES STOOQ", symbol, closes[-5:])
+            return closes
     except Exception as e:
-        print("PREV STOOQ FAIL", symbol, e)
-    # Try 2: StockAnalysis history page - table has Close column
+        print("NGX CLOSES STOOQ FAIL", symbol, e)
     try:
-        s = symbol.replace(".LG", "")
-        url = f"https://stockanalysis.com/stocks/NGX:{s}/history/"
-        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-        html = requests.get(url, headers=headers, timeout=8).text
-        # History table rows: look for closes like 796.00 in <td>
-        # StockAnalysis embeds JSON: "close":796.0
-        vals = re.findall(r'"close":\s*([\d\.]+)', html)
-        if len(vals) >= 2:
-            print("PREV FROM HISTORY JSON", symbol, vals[1])
-            return float(vals[1])
-        # Fallback: find all numbers in table cells that look like prices
-        cells = re.findall(r'<td[^>]*>([\d,]+\.\d{2})</td>', html)
-        if len(cells) >= 2:
-            print("PREV FROM HISTORY TABLE", symbol, cells[1])
-            return float(cells[1].replace(",", ""))
+        yahoo_url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1mo&interval=1d"
+        proxy = f"https://api.allorigins.win/raw?url={urllib.parse.quote(yahoo_url, safe='')}"
+        r = requests.get(proxy, timeout=8)
+        j = r.json()
+        result = j["chart"]["result"]
+        if result:
+            cs = result[0]["indicators"]["quote"][0]["close"]
+            cs = [c for c in cs if c is not None]
+            if len(cs) >= 3:
+                print("NGX CLOSES YAHOO PROXY", symbol, cs[-5:])
+                return cs
     except Exception as e:
-        print("PREV HISTORY FAIL", symbol, e)
-    return None
+        print("NGX CLOSES PROXY FAIL", symbol, e)
+    try:
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1mo&interval=1d"
+        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=5).json()
+        result = r["chart"]["result"]
+        if result:
+            cs = result[0]["indicators"]["quote"][0]["close"]
+            cs = [c for c in cs if c is not None]
+            if len(cs) >= 3:
+                return cs
+    except Exception as e:
+        print("NGX CLOSES YAHOO FAIL", symbol, e)
+    return closes
 
 def get_stockanalysis_ngx(symbol):
     try:
@@ -295,12 +299,8 @@ def get_stockanalysis_ngx(symbol):
         html = requests.get(url, headers=headers, timeout=8).text
         m = re.search(r'"regularMarketPrice":\{"raw":([\d\.]+)', html)
         price = None
-        prev = None
         if m:
             price = float(m.group(1))
-            m2 = re.search(r'"regularMarketPreviousClose":\{"raw":([\d\.]+)', html)
-            if m2:
-                prev = float(m2.group(1))
         if price is None:
             m2 = re.search(r'"price":\s*([\d\.]+)', html)
             if m2:
@@ -308,17 +308,9 @@ def get_stockanalysis_ngx(symbol):
                 if 0.1 < p < 100000:
                     price = p
         if price is None:
-            print("STOCKANALYSIS NO PRICE", s)
             return None, None
-        # If prev is missing or same as price, get real prev from history
-        if prev is None or abs(prev - price) < 0.001:
-            real_prev = get_prev_close_from_history(symbol)
-            if real_prev is not None and real_prev > 0 and abs(real_prev - price) > 0.001:
-                prev = real_prev
-            elif prev is None:
-                prev = price
-        print("STOCKANALYSIS OK", s, price, "prev", prev)
-        return price, prev if prev else price
+        print("STOCKANALYSIS OK", s, price)
+        return price, price
     except Exception as e:
         print("STOCKANALYSIS FAIL", symbol, e)
         return None, None
@@ -327,18 +319,12 @@ def get_kobo_ngx(symbol):
     try:
         s = symbol.replace(".LG", "")
         url = f"https://koboterminal.com/stocks/{s}"
-        headers = {"User-Agent": "Mozilla/5.0"}
-        html = requests.get(url, headers=headers, timeout=8).text
+        html = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=8).text
         m = re.search(r'₦([\d,\.]+)', html)
         if m:
             price = float(m.group(1).replace(",", ""))
-            # Kobo only gives current, try to get real prev from history
-            prev = get_prev_close_from_history(symbol)
-            if prev is None or prev <= 0:
-                prev = price
-            print("KOBO OK", s, price, "prev", prev)
-            return price, prev
-        print("KOBO NO PRICE", s)
+            print("KOBO OK", s, price)
+            return price, price
         return None, None
     except Exception as e:
         print("KOBO FAIL", symbol, e)
@@ -348,8 +334,7 @@ def get_stooq_data(symbol):
     try:
         s = symbol.replace(".LG", "").lower() + ".ng"
         url = f"https://stooq.com/q/d/l/?s={s}&i=d"
-        headers = {"User-Agent": "Mozilla/5.0"}
-        r = requests.get(url, headers=headers, timeout=5).text.strip().splitlines()
+        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=5).text.strip().splitlines()
         closes = []
         for line in r[1:]:
             parts = line.split(",")
@@ -375,44 +360,37 @@ def get_yahoo_data(yahoo_symbol):
             return val
     result = None
     if yahoo_symbol.endswith(".LG"):
-        print("TRYING STOCKANALYSIS FOR", yahoo_symbol)
         p1, p2 = get_stockanalysis_ngx(yahoo_symbol)
         if p1 is not None:
             result = (p1, p2)
     if result is None and yahoo_symbol.endswith(".LG"):
-        print("TRYING KOBO FOR", yahoo_symbol)
         p1, p2 = get_kobo_ngx(yahoo_symbol)
         if p1 is not None:
             result = (p1, p2)
     if result is None:
         try:
             url = f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_symbol}?range=5d&interval=1d"
-            headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-            r = requests.get(url, headers=headers, timeout=5).json()
+            r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=5).json()
             p1, p2 = parse_yahoo_json(r)
             if p1 is not None:
                 result = (p1, p2)
         except Exception as e:
             print("YAHOO FAIL", yahoo_symbol, e)
     if result is None:
-        print("TRYING PROXY FOR", yahoo_symbol)
         p1, p2 = get_yahoo_via_proxy(yahoo_symbol)
         if p1 is not None:
             result = (p1, p2)
     if result is None and yahoo_symbol.endswith(".LG"):
-        print("TRYING STOOQ FOR", yahoo_symbol)
         p1, p2 = get_stooq_data(yahoo_symbol)
         if p1 is not None:
             result = (p1, p2)
     if result is None and yahoo_symbol.endswith(".LG"):
-        print("TRYING GOOGLE FOR", yahoo_symbol)
         p1, p2 = get_google_ngx(yahoo_symbol)
         if p1 is not None:
             result = (p1, p2)
     if result is None and yahoo_symbol.endswith(".LG"):
         base = yahoo_symbol.replace(".LG", "")
         if base in FALLBACK_NGX:
-            print("USING FALLBACK FOR", base, FALLBACK_NGX[base])
             result = FALLBACK_NGX[base]
             IS_FALLBACK.add(yahoo_symbol)
         else:
@@ -455,20 +433,44 @@ def get_signal_data(symbol):
             now, yesterday_close = get_yahoo_data(YAHOO_MAP[s])
             if now is None:
                 return None
+            # NGX: use 5-day change, not 1-day (NGX is flat daily)
+            change = 0
+            if s in NGX_STOCKS:
+                closes = get_ngx_closes(YAHOO_MAP[s])
+                if len(closes) >= 6:
+                    five_ago = closes[-6]
+                    change = ((now - five_ago) / five_ago) * 100 if five_ago else 0
+                    print("NGX 5D CHANGE", s, now, five_ago, change)
+                elif len(closes) >= 2:
+                    change = ((now - closes[-2]) / closes[-2]) * 100 if closes[-2] else 0
+                else:
+                    change = ((now - yesterday_close) / yesterday_close) * 100 if yesterday_close else 0
+            else:
+                change = ((now - yesterday_close) / yesterday_close) * 100 if yesterday_close else 0
         else:
             r = requests.get(f"https://api.coinbase.com/v2/prices/{s}-USD/spot", timeout=10).json()
             now = float(r["data"]["amount"])
             c = requests.get(f"https://api.exchange.coinbase.com/products/{s}-USD/candles?granularity=86400", timeout=10).json()
             yesterday_close = float(c[1][4])
-        change = ((now - yesterday_close) / yesterday_close) * 100 if yesterday_close else 0
-        if change > 0.2:
-            signal = "BUY"; sl = now * 0.98; tp = now * 1.04
-        elif change < -0.2:
-            signal = "SELL"; sl = now * 1.02; tp = now * 0.96
+            change = ((now - yesterday_close) / yesterday_close) * 100 if yesterday_close else 0
+        # NGX thresholds are smaller because NGX moves slower: 0.5% in 5 days = real move
+        if s in NGX_STOCKS:
+            if change > 0.5:
+                signal = "BUY"; sl = now * 0.98; tp = now * 1.04
+            elif change < -0.5:
+                signal = "SELL"; sl = now * 1.02; tp = now * 0.96
+            else:
+                signal = "HOLD"; sl = now * 0.99; tp = now * 1.015
         else:
-            signal = "HOLD"; sl = now * 0.99; tp = now * 1.015
+            if change > 0.2:
+                signal = "BUY"; sl = now * 0.98; tp = now * 1.04
+            elif change < -0.2:
+                signal = "SELL"; sl = now * 1.02; tp = now * 0.96
+            else:
+                signal = "HOLD"; sl = now * 0.99; tp = now * 1.015
         return {"coin": s, "price": now, "change": change, "signal": signal, "sl": sl, "tp": tp}
-    except:
+    except Exception as e:
+        print("SIGNAL DATA FAIL", symbol, e)
         return None
 
 def is_ngx_open():
@@ -495,13 +497,13 @@ def get_ngx_signal_text(symbol):
     open_now, msg = is_ngx_open()
     now = d["price"]; change = d["change"]; sl = d["sl"]; tp = d["tp"]
     if d["signal"] == "BUY":
-        signal_text = "🟢 BUY - Small uptrend" if change <= 2 else "🟢 STRONG BUY MOMENTUM"
+        signal_text = "🟢 BUY - Uptrend (5-day)" if change <= 2 else "🟢 STRONG BUY MOMENTUM (5-day)"
         extra = "\nCopy SL/TP to Trove - NGX Spot only"
     elif d["signal"] == "SELL":
-        signal_text = "🔴 SELL / WAIT - Falling"
+        signal_text = "🔴 SELL / WAIT - Falling (5-day)"
         extra = "\n⚠️ For Trove Spot: DON'T BUY NOW. Wait."
     else:
-        signal_text = "🟡 HOLD / WAIT - Sideways"
+        signal_text = "🟡 HOLD / WAIT - Sideways (5-day)"
         extra = "\nWait for breakout, check again in 2h."
     risk = abs(now - sl) * (10000 / now)
     reward = abs(tp - now) * (10000 / now)
@@ -512,7 +514,7 @@ def get_ngx_signal_text(symbol):
     halal = HALAL_COINS.get(symbol, "")
     is_fallback = YAHOO_MAP.get(symbol, "") in IS_FALLBACK
     fallback_note = "\n⚠️ Price is last known close (delayed) - Live sources blocked, check Trove for live price." if is_fallback else ""
-    return f"""{symbol} - {NGX_STOCKS.get(symbol,'')}: ₦{now:,.2f} (24h: {change:+.1f}%)
+    return f"""{symbol} - {NGX_STOCKS.get(symbol,'')}: ₦{now:,.2f} (5-day: {change:+.1f}%)
 SIGNAL: {signal_text}
 Halal: {halal}
 Market: {msg}{fallback_note}
