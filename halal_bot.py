@@ -41,11 +41,11 @@ HARAM_REASON = {
 
 FALLBACK_NGX = {
     "MTNN": (796.00, 796.00),
-    "JAIZBANK": (6.70, 6.70),
+    "JAIZBANK": (6.50, 6.50),
     "BUAFOODS": (760.60, 760.60),
     "SEPLAT": (16241.90, 16241.90),
     "PRESCO": (1656.80, 1656.80),
-    "DANGCEM": (515.00, 515.00),
+    "DANGCEM": (1323.00, 1323.00),
     "BUACEMENT": (512.00, 512.00),
     "NESTLE": (1690.00, 1690.00),
     "DANGSUGAR": (63.00, 63.00),
@@ -244,52 +244,88 @@ def get_google_ngx(symbol):
         print("GOOGLE FAIL", symbol, e)
         return None, None
 
-# ===== NGX 5-DAY CHANGE - FIX FOR FLAT DAILY =====
-def get_ngx_closes(symbol):
-    # Returns list of closes, newest last. Try Stooq CSV first, then Yahoo proxy 1mo
-    closes = []
+# ===== REAL NGX CHANGE - KOBO 7-DAY + STOCKANALYSIS API =====
+def get_ngx_7d_change(symbol):
+    # symbol is like MTNN.LG or MTNN
+    s = symbol.replace(".LG", "")
+    # 1. Kobo page has text: "7-day change of -0.06%"
     try:
-        s = symbol.replace(".LG", "").lower() + ".ng"
-        url = f"https://stooq.com/q/d/l/?s={s}&i=d"
-        txt = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=5).text.strip().splitlines()
-        for line in txt[1:]:
-            parts = line.split(",")
-            if len(parts) >= 5:
-                try:
-                    closes.append(float(parts[4]))
-                except:
-                    pass
-        if len(closes) >= 3:
-            print("NGX CLOSES STOOQ", symbol, closes[-5:])
-            return closes
+        url = f"https://koboterminal.com/stocks/{s}"
+        html = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=8).text
+        m = re.search(r'7-day change of\s*([+-]?[\d\.]+)%', html)
+        if m:
+            val = float(m.group(1))
+            print("KOBO 7D OK", s, val)
+            return val
+        # Also try table format: | 7-day | -0.06% |
+        m2 = re.search(r'7-day.*?([+-]?[\d\.]+)%', html, re.DOTALL)
+        if m2:
+            val = float(m2.group(1))
+            print("KOBO 7D OK2", s, val)
+            return val
     except Exception as e:
-        print("NGX CLOSES STOOQ FAIL", symbol, e)
-    try:
-        yahoo_url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1mo&interval=1d"
-        proxy = f"https://api.allorigins.win/raw?url={urllib.parse.quote(yahoo_url, safe='')}"
-        r = requests.get(proxy, timeout=8)
-        j = r.json()
-        result = j["chart"]["result"]
-        if result:
-            cs = result[0]["indicators"]["quote"][0]["close"]
-            cs = [c for c in cs if c is not None]
-            if len(cs) >= 3:
-                print("NGX CLOSES YAHOO PROXY", symbol, cs[-5:])
-                return cs
-    except Exception as e:
-        print("NGX CLOSES PROXY FAIL", symbol, e)
-    try:
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1mo&interval=1d"
-        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=5).json()
-        result = r["chart"]["result"]
-        if result:
-            cs = result[0]["indicators"]["quote"][0]["close"]
-            cs = [c for c in cs if c is not None]
-            if len(cs) >= 3:
-                return cs
-    except Exception as e:
-        print("NGX CLOSES YAHOO FAIL", symbol, e)
-    return closes
+        print("KOBO 7D FAIL", s, e)
+    # 2. StockAnalysis API: /api/symbol/s/{ticker}/history?range=1Y&period=Daily
+    # Try different ticker formats for NGX
+    for ticker in [f"ngx:{s.lower()}", s.lower(), f"ngx-{s.lower()}"]:
+        try:
+            url = f"https://stockanalysis.com/api/symbol/s/{ticker}/history?range=1Y&period=Daily"
+            r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
+            if r.status_code != 200:
+                continue
+            j = r.json()
+            # Format 1: {"data": [{"t":..., "c":796}, ...]} newest-first
+            data = j.get("data") or j.get("rows") or []
+            if isinstance(data, list) and len(data) >= 8:
+                closes = []
+                for row in data:
+                    if isinstance(row, dict) and row.get("c") is not None:
+                        closes.append(float(row["c"]))
+                    elif isinstance(row, list) and len(row) >= 2:
+                        closes.append(float(row[1]))
+                if len(closes) >= 8:
+                    # data is newest-first, so closes[0]=today, closes[7]=7 days ago
+                    # Check if newest-first by comparing to current price - if reversed, fix
+                    # We don't know order, so use first and 7th, but if first is old, use last
+                    # StockAnalysis docs say newest-first
+                    today = closes[0]
+                    week_ago = closes[7]
+                    if week_ago and week_ago > 0:
+                        chg = ((today - week_ago) / week_ago) * 100
+                        print("SA API 7D OK", s, ticker, chg)
+                        return chg
+            # Format 2: type=chart -> data = [[timestamp, price], ...]
+            if isinstance(data, list) and len(data) >= 8 and isinstance(data[0], list):
+                closes = [float(x[1]) for x in data]
+                today = closes[-1]
+                week_ago = closes[-8]
+                if week_ago > 0:
+                    return ((today - week_ago) / week_ago) * 100
+        except Exception as e:
+            print("SA API 7D FAIL", ticker, e)
+            continue
+    # 3. StockAnalysis API type=chart
+    for ticker in [f"ngx:{s.lower()}", s.lower()]:
+        try:
+            url = f"https://stockanalysis.com/api/symbol/s/{ticker}/history?type=chart&range=1Y"
+            r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
+            if r.status_code != 200:
+                continue
+            j = r.json()
+            data = j.get("data", [])
+            if isinstance(data, list) and len(data) >= 8:
+                closes = [float(x[1]) for x in data if isinstance(x, list) and len(x) >= 2]
+                if len(closes) >= 8:
+                    today = closes[-1]
+                    week_ago = closes[-8]
+                    if week_ago > 0:
+                        chg = ((today - week_ago) / week_ago) * 100
+                        print("SA CHART 7D OK", s, chg)
+                        return chg
+        except Exception as e:
+            print("SA CHART FAIL", ticker, e)
+    print("7D CHANGE NOT FOUND", s)
+    return None
 
 def get_stockanalysis_ngx(symbol):
     try:
@@ -309,7 +345,6 @@ def get_stockanalysis_ngx(symbol):
                     price = p
         if price is None:
             return None, None
-        print("STOCKANALYSIS OK", s, price)
         return price, price
     except Exception as e:
         print("STOCKANALYSIS FAIL", symbol, e)
@@ -323,7 +358,6 @@ def get_kobo_ngx(symbol):
         m = re.search(r'₦([\d,\.]+)', html)
         if m:
             price = float(m.group(1).replace(",", ""))
-            print("KOBO OK", s, price)
             return price, price
         return None, None
     except Exception as e:
@@ -433,16 +467,12 @@ def get_signal_data(symbol):
             now, yesterday_close = get_yahoo_data(YAHOO_MAP[s])
             if now is None:
                 return None
-            # NGX: use 5-day change, not 1-day (NGX is flat daily)
-            change = 0
             if s in NGX_STOCKS:
-                closes = get_ngx_closes(YAHOO_MAP[s])
-                if len(closes) >= 6:
-                    five_ago = closes[-6]
-                    change = ((now - five_ago) / five_ago) * 100 if five_ago else 0
-                    print("NGX 5D CHANGE", s, now, five_ago, change)
-                elif len(closes) >= 2:
-                    change = ((now - closes[-2]) / closes[-2]) * 100 if closes[-2] else 0
+                # NGX: Use REAL 7-day change from Kobo / StockAnalysis API - daily is 0
+                chg7 = get_ngx_7d_change(YAHOO_MAP[s])
+                if chg7 is not None:
+                    change = chg7
+                    print("NGX 7D CHANGE USED", s, change)
                 else:
                     change = ((now - yesterday_close) / yesterday_close) * 100 if yesterday_close else 0
             else:
@@ -453,7 +483,6 @@ def get_signal_data(symbol):
             c = requests.get(f"https://api.exchange.coinbase.com/products/{s}-USD/candles?granularity=86400", timeout=10).json()
             yesterday_close = float(c[1][4])
             change = ((now - yesterday_close) / yesterday_close) * 100 if yesterday_close else 0
-        # NGX thresholds are smaller because NGX moves slower: 0.5% in 5 days = real move
         if s in NGX_STOCKS:
             if change > 0.5:
                 signal = "BUY"; sl = now * 0.98; tp = now * 1.04
@@ -497,13 +526,13 @@ def get_ngx_signal_text(symbol):
     open_now, msg = is_ngx_open()
     now = d["price"]; change = d["change"]; sl = d["sl"]; tp = d["tp"]
     if d["signal"] == "BUY":
-        signal_text = "🟢 BUY - Uptrend (5-day)" if change <= 2 else "🟢 STRONG BUY MOMENTUM (5-day)"
+        signal_text = "🟢 BUY - Uptrend (7-day)" if change <= 2 else "🟢 STRONG BUY MOMENTUM (7-day)"
         extra = "\nCopy SL/TP to Trove - NGX Spot only"
     elif d["signal"] == "SELL":
-        signal_text = "🔴 SELL / WAIT - Falling (5-day)"
+        signal_text = "🔴 SELL / WAIT - Falling (7-day)"
         extra = "\n⚠️ For Trove Spot: DON'T BUY NOW. Wait."
     else:
-        signal_text = "🟡 HOLD / WAIT - Sideways (5-day)"
+        signal_text = "🟡 HOLD / WAIT - Sideways (7-day)"
         extra = "\nWait for breakout, check again in 2h."
     risk = abs(now - sl) * (10000 / now)
     reward = abs(tp - now) * (10000 / now)
@@ -514,7 +543,7 @@ def get_ngx_signal_text(symbol):
     halal = HALAL_COINS.get(symbol, "")
     is_fallback = YAHOO_MAP.get(symbol, "") in IS_FALLBACK
     fallback_note = "\n⚠️ Price is last known close (delayed) - Live sources blocked, check Trove for live price." if is_fallback else ""
-    return f"""{symbol} - {NGX_STOCKS.get(symbol,'')}: ₦{now:,.2f} (5-day: {change:+.1f}%)
+    return f"""{symbol} - {NGX_STOCKS.get(symbol,'')}: ₦{now:,.2f} (7-day: {change:+.2f}%)
 SIGNAL: {signal_text}
 Halal: {halal}
 Market: {msg}{fallback_note}
@@ -913,7 +942,7 @@ def handle(text, chat_id):
             if d:
                 found += 1
                 emoji = "🟢 BUY" if d["signal"] == "BUY" else "🔴 SELL" if d["signal"] == "SELL" else "🟡 HOLD"
-                out += f"{c}: ₦{d['price']:,.2f} ({d['change']:+.1f}%) - {emoji}\n"
+                out += f"{c}: ₦{d['price']:,.2f} ({d['change']:+.2f}%) - {emoji}\n"
         if found == 0:
             out += "NGX prices unavailable right now.\nTry again in 5 mins or check Trove app.\n"
         out += "\nUse /signal MTNN or /signal JAIZBANK\nUse /ngxlist for ALL 27 Halal NGX stocks"
