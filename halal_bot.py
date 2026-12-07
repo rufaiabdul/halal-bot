@@ -207,7 +207,6 @@ NGX_YAHOO = {
 }
 YAHOO_MAP.update(NGX_YAHOO)
 
-# ===== NEW: NGX EARNINGS CALENDAR =====
 NGX_EARNINGS = {
     "DANGCEM": "Late Feb + Late July - Full Year & Half Year Results",
     "BUACEMENT": "Late Feb + Late July",
@@ -946,7 +945,6 @@ def get_halal_check_text(symbol):
         price_line = f"\n\n📈 Live: {unit}{d['price']:,.2f} ({d['change']:+.2f}%) - {d['signal']}"
     return f"🕌 HALAL CHECK - {s}\n\n{base}\n\n{detail}\n\nHalal Rules Used:\n• Debt < 30% of market cap\n• Interest income < 5% of revenue\n• Business is Halal{price_line}\n\nThis is general info, not a fatwa. Re-check yearly from annual report. Ask a scholar for your situation."
 
-# ===== NEW 2: EARNINGS =====
 def get_earnings_text():
     out = "📅 NGX EARNINGS CALENDAR - When Price Moves Big:\n\n"
     out += "⚠️ RULE: Don't buy 1 day before results. Price can swing 10% in 1 day.\n\n"
@@ -957,26 +955,29 @@ def get_earnings_text():
     out += "\nUse /earnings MTNN for one stock"
     return out
 
-# ===== NEW 4: TROVE FEE SAVER =====
+# ===== FIXED: TROVE FEE SAVER - NOW CHECKS SELL FIRST =====
 def get_feesaver_text(symbol, amount):
     d = get_signal_data(symbol)
     if not d:
         return f"Could not get {symbol}"
     now = d["price"]
     sl = d["sl"]; tp = d["tp"]
+    sig = d["signal"]
+    chg = d["change"]
+    if sig == "SELL":
+        return f"💸 TROVE FEE SAVER - {symbol}\n\nEntry ₦{now:,.2f} ({chg:+.2f}%) - SIGNAL: 🔴 SELL / WAIT\nSL ₦{sl:,.2f} TP ₦{tp:,.2f}\n\n❌ DON'T BUY {symbol} NOW!\nIt is falling {chg:.2f}%. If you buy ₦{amount:,.0f} now, you will lose, not profit.\n\n✅ WAIT for BUY signal. Check /signal {symbol} again tomorrow.\nOr check /feesaver for a BUY stock like PRESCO or JAIZBANK.\n\nUse: /feesaver MTNN 10000"
     fee_round = amount * 0.033
     reward = abs(tp - now) * (amount / now)
     real = reward - fee_round
     fee_pct = (fee_round / amount) * 100
     if amount < 20000:
-        verdict = f"❌ DON'T BUY with ₦{amount:,.0f} - Fee is ₦{fee_round:.0f} ({fee_pct:.1f}%) - It will eat ALL your profit!\n✅ SAVE up to ₦50,000 first. Then fee is only 6.6% of profit."
+        verdict = f"❌ DON'T BUY with ₦{amount:,.0f} - Fee is ₦{fee_round:.0f} ({fee_pct:.1f}%) - It will eat ALL your profit!\n✅ SAVE up to ₦50,000 first."
     elif amount < 50000:
         verdict = f"⚠️ RISKY with ₦{amount:,.0f} - Fee ₦{fee_round:.0f}. Profit after fee only ₦{real:.0f}.\n✅ Better: Use ₦50,000 - Profit after fee would be ₦{abs(tp-now)*(50000/now) - 50000*0.033:.0f}"
     else:
         verdict = f"✅ GOOD - With ₦{amount:,.0f}, fee is only ₦{fee_round:.0f}. Profit after fee ₦{real:.0f}. Safe to trade."
-    return f"💸 TROVE FEE SAVER - {symbol}\n\nEntry ₦{now:,.2f} SL ₦{sl:,.2f} TP ₦{tp:,.2f}\nWith ₦{amount:,.0f}:\nFee (Buy+Sell): ₦{fee_round:.0f}\nReward Before Fee: ₦{reward:.0f}\nReal Profit After Fee: ₦{real:.0f}\n\n{verdict}\n\nUse: /feesaver MTNN 10000"
+    return f"💸 TROVE FEE SAVER - {symbol}\n\nSIGNAL: 🟢 {sig} ({chg:+.2f}%)\nEntry ₦{now:,.2f} SL ₦{sl:,.2f} TP ₦{tp:,.2f}\nWith ₦{amount:,.0f}:\nFee (Buy+Sell): ₦{fee_round:.0f}\nReward Before Fee: ₦{reward:.0f}\nReal Profit After Fee: ₦{real:.0f}\n\n{verdict}\n\nUse: /feesaver MTNN 10000"
 
-# ===== NEW 3: WHALE =====
 WHALE_LAST = {}
 def check_whale_once():
     try:
