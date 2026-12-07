@@ -15,6 +15,7 @@ TRACKS = {}
 PRICE_CACHE = {}
 IS_FALLBACK = set()
 PORTFOLIO = {}
+PAPER = {}
 
 HARAM_SET = {
     "GTCO", "ZENITHBANK", "UBA", "ACCESSCORP", "FIDELITYBK", "FCMB",
@@ -223,8 +224,6 @@ NGX_EARNINGS = {
     "TOTAL": "Late Feb + Late July",
 }
 
-# ===== NEW: DIVIDEND HUNTER =====
-# (per_share, yield %, pay period, note) - Based on recent NGX history, verify in Trove before buying
 DIVIDENDS = {
     "MTNN": (15.50, 2.1, "May + Aug - Interim + Final", "Telecom - Pays 2x per year"),
     "PRESCO": (70.00, 4.2, "June - Final", "Palm Oil - HIGH dividend, best in NGX"),
@@ -1035,11 +1034,9 @@ def whale_loop():
             pass
 threading.Thread(target=whale_loop, daemon=True).start()
 
-# ===== NEW: DIVIDEND HUNTER =====
 def get_dividend_text():
     out = "💰 DIVIDEND HUNTER - Get Paid Just For Holding:\n\n"
     out += "⚠️ RULE: You must OWN the stock BEFORE the qualification date to get dividend. Don't sell before it pays!\n\n"
-    # Sort by yield desc
     sorted_div = sorted(DIVIDENDS.items(), key=lambda x: x[1][1], reverse=True)
     for sym, (per, yld, when, note) in sorted_div:
         d = get_signal_data(sym)
@@ -1081,12 +1078,66 @@ def get_dividendbag_text(chat_id):
     lines += "\n\nDividend amounts are estimates from recent years - verify exact amount in Trove before buying."
     return lines
 
+# ===== NEW: WHY DID IT MOVE? =====
+def get_why_text(symbol):
+    s = symbol.upper()
+    d = get_signal_data(s)
+    if not d:
+        return f"Could not get {s}"
+    now = d["price"]; chg = d["change"]; sig = d["signal"]
+    is_ngx = s in NGX_STOCKS
+    unit = "₦" if is_ngx else "$"
+    # Check market-wide: sample 5 other NGX / Crypto
+    others = []
+    if is_ngx:
+        for c in ["MTNN", "PRESCO", "SEPLAT", "BUAFOODS", "DANGCEM"]:
+            if c != s:
+                od = get_signal_data(c)
+                if od:
+                    others.append(od["change"])
+    else:
+        for c in ["BTC", "ETH", "SOL"]:
+            if c != s:
+                od = get_signal_data(c)
+                if od:
+                    others.append(od["change"])
+    avg_others = sum(others)/len(others) if others else 0
+    # Decide reason
+    if abs(chg) < 1:
+        reason = f"Nothing special - {s} is just moving sideways today ({chg:+.2f}%). Normal noise. No news needed."
+        action = "HOLD - Wait for clear move. Check again tomorrow."
+    elif chg > 0 and avg_others > 1:
+        reason = f"Market-wide rally - Almost ALL stocks are up today (avg {avg_others:+.2f}%). {s} is just following the market. Likely Naira / NGX sentiment improved, or big investors are buying."
+        action = "🟢 Good sign - Market is green. You can hold / buy on small dip."
+    elif chg < 0 and avg_others < -1:
+        reason = f"Market-wide fall - Almost ALL stocks are down today (avg {avg_others:+.2f}%). {s} is NOT the problem - whole NGX is red. Likely profit-taking, Naira pressure, or investors moving to cash before earnings."
+        action = "🔴 DON'T PANIC SELL. This is market, not your stock. Cash is a position. Wait for green day."
+    elif chg > 5:
+        reason = f"Big single-stock jump (+{chg:.2f}%) - Stronger than market ({avg_others:+.2f}%). Likely: Good earnings rumour, big buyer (whale) entered, or dividend news. Check /earnings {s} and /dividend {s}."
+        action = "🟢 Momentum is strong. Hold your winners. Don't chase if you missed it - wait for small dip."
+    elif chg < -5:
+        reason = f"Big single-stock fall ({chg:.2f}%) - Falling much more than market ({avg_others:+.2f}%). Likely: Profit-taking after rally, earnings disappointment, or big seller exiting. NOT a market crash - it's specific to {s}."
+        action = "⚠️ DON'T BUY NOW. Wait 1-2 days for it to settle. Set /alert {s} for lower price. Check /earnings {s} - if earnings soon, wait for results."
+    elif chg > 0:
+        reason = f"Small uptrend (+{chg:.2f}%) - Slightly better than market ({avg_others:+.2f}%). Likely steady buying, no big news."
+        action = "🟢 Hold. Small green is healthy."
+    else:
+        reason = f"Small downtrend ({chg:.2f}%) - Slightly worse than market ({avg_others:+.2f}%). Likely small profit-taking, no big news."
+        action = "🟡 Hold / Wait. Not a crash."
+    extra = ""
+    if s in NGX_EARNINGS:
+        extra += f"\n📅 Earnings: {NGX_EARNINGS[s]}"
+    if s in DIVIDENDS:
+        per, yld, when, note = DIVIDENDS[s]
+        extra += f"\n💰 Dividend: ₦{per:.2f}/share ({yld:.1f}%) - {when}"
+    return f"📰 WHY DID {s} MOVE?\n\n{NGX_STOCKS.get(s, s)}: {unit}{now:,.2f} ({chg:+.2f}%) - {sig}\nMarket Avg (others): {avg_others:+.2f}%\n\nREASON:\n{reason}\n\nWHAT TO DO:\n{action}{extra}\n\nUse: /why PRESCO | /why BTC\nCheck: /signal {s} for SL/TP"
+
 def handle(text, chat_id):
     print("HANDLE:", text)
     text = text.strip()
     if text == "/start":
         daily_users.add(chat_id)
-        send(chat_id, "Assalamu Alaikum! Crypto + Gold + NGX Stocks - Halal Only, No Haram!\nSend /price BTC or /signal MTNN\n/market /ngx /ngxlist /top /track BTC /halal MTNN /prayer\nNEW: /ngx = ALL 27 NGX | /mybag = Portfolio | /briefing = Morning Briefing | /check MTNN = Halal Check\nNEW: /earnings = NGX Results | /whale = Whale Alert | /feesaver MTNN 10000 = Fee Saver\nNEW: /dividend = Dividend Hunter - Get Paid For Holding | /dividendbag = Your Dividend\nNEW: /goldnaira - Gold price in Naira")
+        send(chat_id, "Assalamu Alaikum! Crypto + Gold + NGX Stocks - Halal Only, No Haram!\nSend /price BTC or /signal MTNN\n/market /ngx /ngxlist /top /track BTC /halal MTNN /prayer\nNEW: /ngx = ALL 27 NGX | /mybag = Portfolio | /briefing = Morning Briefing | /check MTNN = Halal Check\nNEW: /earnings = NGX Results | /whale = Whale Alert | /feesaver MTNN 10000 = Fee Saver\nNEW: /dividend = Dividend Hunter | /dividendbag = Your Dividend\nNEW: /why MTNN = Why Did It Move?\nNEW: /goldnaira - Gold price in Naira")
     elif text.startswith("/price"):
         parts = text.split()
         coin = parts[1].upper() if len(parts) > 1 else "BTC"
@@ -1324,8 +1375,14 @@ def handle(text, chat_id):
             send(chat_id, get_dividend_one_text(coin, qty))
         except:
             send(chat_id, "Use: /dividend PRESCO 100\nOr: /dividend MTNN 100\nOr: /dividend for all")
+    elif text.startswith("/why"):
+        try:
+            coin = text.split()[1].upper()
+            send(chat_id, get_why_text(coin))
+        except:
+            send(chat_id, "Use: /why MTNN\nOr: /why PRESCO\nOr: /why BTC")
     else:
-        send(chat_id, "Send /price BTC or /signal MTNN or /market or /ngx or /halal MTNN\nNEW: /ngx = ALL 27 NGX | /mybag = Portfolio | /briefing = Morning 8:30am | /check MTNN = Halal Check\nNEW: /earnings = NGX Results | /whale = Whale Alert | /feesaver MTNN 10000 = Fee Saver\nNEW: /dividend = Dividend Hunter | /dividendbag = Your Dividend\n/add MTNN 100 @ 796 to track your buy | /goldnaira | /salah")
+        send(chat_id, "Send /price BTC or /signal MTNN or /market or /ngx or /halal MTNN\nNEW: /ngx = ALL 27 NGX | /mybag = Portfolio | /briefing = Morning 8:30am | /check MTNN = Halal Check\nNEW: /earnings = NGX Results | /whale = Whale Alert | /feesaver MTNN 10000 = Fee Saver\nNEW: /dividend = Dividend Hunter | /why MTNN = Why Did It Move?\n/add MTNN 100 @ 796 to track your buy | /goldnaira | /salah")
 
 def listen():
     print("LISTEN STARTED")
