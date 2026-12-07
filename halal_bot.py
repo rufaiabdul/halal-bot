@@ -244,11 +244,10 @@ def get_google_ngx(symbol):
         print("GOOGLE FAIL", symbol, e)
         return None, None
 
-# ===== REAL NGX CHANGE - KOBO 7-DAY + STOCKANALYSIS API =====
+# ===== REAL NGX CHANGE - KOBO 7-DAY + 30-DAY FALLBACK + STOCKANALYSIS API =====
 def get_ngx_7d_change(symbol):
-    # symbol is like MTNN.LG or MTNN
     s = symbol.replace(".LG", "")
-    # 1. Kobo page has text: "7-day change of -0.06%"
+    # 1. Kobo page has text: "7-day change of -0.06%" and "30-day change of -6.35%"
     try:
         url = f"https://koboterminal.com/stocks/{s}"
         html = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=8).text
@@ -256,17 +255,36 @@ def get_ngx_7d_change(symbol):
         if m:
             val = float(m.group(1))
             print("KOBO 7D OK", s, val)
+            if val != 0:
+                return val
+            # If 7-day is 0, try 30-day so you still see trend
+            m30 = re.search(r'30-day change of\s*([+-]?[\d\.]+)%', html)
+            if m30:
+                val30 = float(m30.group(1))
+                print("KOBO 30D OK (7D was 0)", s, val30)
+                return val30
             return val
-        # Also try table format: | 7-day | -0.06% |
         m2 = re.search(r'7-day.*?([+-]?[\d\.]+)%', html, re.DOTALL)
         if m2:
             val = float(m2.group(1))
             print("KOBO 7D OK2", s, val)
+            if val != 0:
+                return val
+            m30 = re.search(r'30-day.*?([+-]?[\d\.]+)%', html, re.DOTALL)
+            if m30:
+                val30 = float(m30.group(1))
+                print("KOBO 30D OK2 (7D was 0)", s, val30)
+                return val30
             return val
+        # If no 7-day found at all, try 30-day directly
+        m30_only = re.search(r'30-day change of\s*([+-]?[\d\.]+)%', html)
+        if m30_only:
+            val30 = float(m30_only.group(1))
+            print("KOBO 30D ONLY OK", s, val30)
+            return val30
     except Exception as e:
         print("KOBO 7D FAIL", s, e)
     # 2. StockAnalysis API: /api/symbol/s/{ticker}/history?range=1Y&period=Daily
-    # Try different ticker formats for NGX
     for ticker in [f"ngx:{s.lower()}", s.lower(), f"ngx-{s.lower()}"]:
         try:
             url = f"https://stockanalysis.com/api/symbol/s/{ticker}/history?range=1Y&period=Daily"
@@ -274,7 +292,6 @@ def get_ngx_7d_change(symbol):
             if r.status_code != 200:
                 continue
             j = r.json()
-            # Format 1: {"data": [{"t":..., "c":796}, ...]} newest-first
             data = j.get("data") or j.get("rows") or []
             if isinstance(data, list) and len(data) >= 8:
                 closes = []
@@ -284,17 +301,21 @@ def get_ngx_7d_change(symbol):
                     elif isinstance(row, list) and len(row) >= 2:
                         closes.append(float(row[1]))
                 if len(closes) >= 8:
-                    # data is newest-first, so closes[0]=today, closes[7]=7 days ago
-                    # Check if newest-first by comparing to current price - if reversed, fix
-                    # We don't know order, so use first and 7th, but if first is old, use last
-                    # StockAnalysis docs say newest-first
                     today = closes[0]
                     week_ago = closes[7]
                     if week_ago and week_ago > 0:
                         chg = ((today - week_ago) / week_ago) * 100
                         print("SA API 7D OK", s, ticker, chg)
+                        if chg != 0:
+                            return chg
+                        # 7D is 0, try 30D from same closes
+                        if len(closes) >= 31:
+                            month_ago = closes[30]
+                            if month_ago and month_ago > 0:
+                                chg30 = ((today - month_ago) / month_ago) * 100
+                                print("SA API 30D OK (7D was 0)", s, chg30)
+                                return chg30
                         return chg
-            # Format 2: type=chart -> data = [[timestamp, price], ...]
             if isinstance(data, list) and len(data) >= 8 and isinstance(data[0], list):
                 closes = [float(x[1]) for x in data]
                 today = closes[-1]
@@ -321,6 +342,14 @@ def get_ngx_7d_change(symbol):
                     if week_ago > 0:
                         chg = ((today - week_ago) / week_ago) * 100
                         print("SA CHART 7D OK", s, chg)
+                        if chg != 0:
+                            return chg
+                        if len(closes) >= 31:
+                            month_ago = closes[-31]
+                            if month_ago > 0:
+                                chg30 = ((today - month_ago) / month_ago) * 100
+                                print("SA CHART 30D OK (7D was 0)", s, chg30)
+                                return chg30
                         return chg
         except Exception as e:
             print("SA CHART FAIL", ticker, e)
@@ -468,11 +497,10 @@ def get_signal_data(symbol):
             if now is None:
                 return None
             if s in NGX_STOCKS:
-                # NGX: Use REAL 7-day change from Kobo / StockAnalysis API - daily is 0
                 chg7 = get_ngx_7d_change(YAHOO_MAP[s])
                 if chg7 is not None:
                     change = chg7
-                    print("NGX 7D CHANGE USED", s, change)
+                    print("NGX 7D/30D CHANGE USED", s, change)
                 else:
                     change = ((now - yesterday_close) / yesterday_close) * 100 if yesterday_close else 0
             else:
