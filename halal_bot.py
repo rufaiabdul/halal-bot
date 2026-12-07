@@ -2,6 +2,9 @@ import os
 import requests
 import threading
 import time
+import re
+import json
+import urllib.parse
 from flask import Flask
 from datetime import datetime
 import pytz
@@ -9,6 +12,7 @@ import pytz
 daily_users = set()
 ALERTS = {}
 TRACKS = {}
+PRICE_CACHE = {}
 
 # HARAM - Blocked, bot will refuse these
 HARAM_SET = {
@@ -173,12 +177,70 @@ def send(chat_id, text):
     except Exception as e:
         print("SEND FAIL", e)
 
+# ===== NEW: NGX PRICE SOURCES - FIXED =====
+def parse_yahoo_json(j):
+    try:
+        result = j["chart"]["result"]
+        if not result:
+            return None, None
+        closes = result[0]["indicators"]["quote"][0]["close"]
+        closes = [c for c in closes if c is not None]
+        if len(closes) >= 2:
+            return closes[-1], closes[-2]
+        elif len(closes) == 1:
+            return closes[0], closes[0]
+        return None, None
+    except:
+        return None, None
+
+def get_yahoo_via_proxy(yahoo_symbol):
+    # Render IP is blocked by Yahoo, so use AllOrigins proxy to fetch Yahoo JSON
+    try:
+        yahoo_url = f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_symbol}?range=5d&interval=1d"
+        proxy = f"https://api.allorigins.win/raw?url={urllib.parse.quote(yahoo_url, safe='')}"
+        r = requests.get(proxy, timeout=8)
+        if r.status_code != 200:
+            return None, None
+        j = r.json()
+        return parse_yahoo_json(j)
+    except Exception as e:
+        print("PROXY FAIL", yahoo_symbol, e)
+        return None, None
+
+def get_google_ngx(symbol):
+    # Google Finance: MTNN.LG -> MTNN:NGX
+    try:
+        s = symbol.replace(".LG", "")
+        url = f"https://www.google.com/finance/quote/{s}:NGX?hl=en"
+        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+        html = requests.get(url, headers=headers, timeout=8).text
+        m = re.search(r'data-last-price="([\d,\.]+)"', html)
+        if m:
+            price = float(m.group(1).replace(",", ""))
+            # Google gives only current price, use same for yesterday so change = 0%
+            # Try to get previous close too
+            m2 = re.search(r'Previous close.*?([\d,\.]+)', html, re.DOTALL)
+            prev = None
+            if m2:
+                try:
+                    prev = float(m2.group(1).replace(",", ""))
+                except:
+                    prev = None
+            if prev and prev > 0:
+                return price, prev
+            return price, price
+        print("GOOGLE NO PRICE", s)
+        return None, None
+    except Exception as e:
+        print("GOOGLE FAIL", symbol, e)
+        return None, None
+
 def get_stooq_data(symbol):
     try:
         s = symbol.replace(".LG", "").lower() + ".ng"
         url = f"https://stooq.com/q/d/l/?s={s}&i=d"
         headers = {"User-Agent": "Mozilla/5.0"}
-        r = requests.get(url, headers=headers, timeout=10).text.strip().splitlines()
+        r = requests.get(url, headers=headers, timeout=5).text.strip().splitlines()
         closes = []
         for line in r[1:]:
             parts = line.split(",")
@@ -197,28 +259,48 @@ def get_stooq_data(symbol):
         return None, None
 
 def get_yahoo_data(yahoo_symbol):
-    for base in ["https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"]:
+    # 1. Cache - 10 mins, so /ngx is fast
+    now_ts = time.time()
+    if yahoo_symbol in PRICE_CACHE:
+        ts, val = PRICE_CACHE[yahoo_symbol]
+        if now_ts - ts < 600:
+            return val
+    result = None
+    # 2. Yahoo direct (fast if not blocked)
+    for base in ["https://query1.finance.yahoo.com"]:
         try:
             url = f"{base}/v8/finance/chart/{yahoo_symbol}?range=5d&interval=1d"
             headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-            r = requests.get(url, headers=headers, timeout=10).json()
-            result = r["chart"]["result"]
-            if not result:
-                print("YAHOO EMPTY", yahoo_symbol, r["chart"].get("error"))
-                continue
-            closes = result[0]["indicators"]["quote"][0]["close"]
-            closes = [c for c in closes if c is not None]
-            if len(closes) >= 2:
-                return closes[-1], closes[-2]
-            elif len(closes) == 1:
-                return closes[0], closes[0]
+            r = requests.get(url, headers=headers, timeout=5).json()
+            p1, p2 = parse_yahoo_json(r)
+            if p1 is not None:
+                result = (p1, p2)
+                break
         except Exception as e:
             print("YAHOO FAIL", yahoo_symbol, e)
             continue
-    if yahoo_symbol.endswith(".LG"):
+    # 3. Yahoo via proxy (fixes Render block)
+    if result is None:
+        print("TRYING PROXY FOR", yahoo_symbol)
+        p1, p2 = get_yahoo_via_proxy(yahoo_symbol)
+        if p1 is not None:
+            result = (p1, p2)
+    # 4. Stooq for NGX
+    if result is None and yahoo_symbol.endswith(".LG"):
         print("TRYING STOOQ FOR", yahoo_symbol)
-        return get_stooq_data(yahoo_symbol)
-    return None, None
+        p1, p2 = get_stooq_data(yahoo_symbol)
+        if p1 is not None:
+            result = (p1, p2)
+    # 5. Google Finance for NGX
+    if result is None and yahoo_symbol.endswith(".LG"):
+        print("TRYING GOOGLE FOR", yahoo_symbol)
+        p1, p2 = get_google_ngx(yahoo_symbol)
+        if p1 is not None:
+            result = (p1, p2)
+    if result is None:
+        result = (None, None)
+    PRICE_CACHE[yahoo_symbol] = (now_ts, result)
+    return result
 
 def get_price_value(symbol):
     try:
@@ -256,7 +338,7 @@ def get_signal_data(symbol):
             now = float(r["data"]["amount"])
             c = requests.get(f"https://api.exchange.coinbase.com/products/{s}-USD/candles?granularity=86400", timeout=10).json()
             yesterday_close = float(c[1][4])
-        change = ((now - yesterday_close) / yesterday_close) * 100
+        change = ((now - yesterday_close) / yesterday_close) * 100 if yesterday_close else 0
         if change > 0.2:
             signal = "BUY"; sl = now * 0.98; tp = now * 1.04
         elif change < -0.2:
@@ -287,7 +369,7 @@ def get_trove_fee(amount_naira):
 def get_ngx_signal_text(symbol):
     d = get_signal_data(symbol)
     if not d:
-        return f"Could not get signal for {symbol}\n\nNGX price source is down (Yahoo + Stooq). Try again in 5 mins, or check Trove app directly for price."
+        return f"Could not get signal for {symbol}\n\nNGX price source is down (Yahoo + Proxy + Stooq + Google). Try again in 5 mins, or check Trove app directly for price.\nIf this keeps happening, check Render Logs for PROXY FAIL / GOOGLE FAIL."
     open_now, msg = is_ngx_open()
     now = d["price"]; change = d["change"]; sl = d["sl"]; tp = d["tp"]
     if d["signal"] == "BUY":
@@ -697,16 +779,17 @@ def handle(text, chat_id):
         out += "\nUse /price EURUSD or /signal EURUSD"
         send(chat_id, out)
     elif text == "/ngx" or text == "/trove" or text == "/nigeria":
+        send(chat_id, "⏳ Loading NGX... please wait 10 sec...")
         out = "🇳🇬 NGX - NIGERIA STOCKS (Trove) - HALAL ONLY:\n\n"
         found = 0
-        for c in ["MTNN", "BUAFOODS", "SEPLAT", "JAIZBANK", "NESTLE", "DANGSUGAR", "NASCON", "PRESCO", "OKOMUOIL", "TRANSCORP"]:
+        for c in ["MTNN", "JAIZBANK", "BUAFOODS", "SEPLAT", "PRESCO"]:
             d = get_signal_data(c)
             if d:
                 found += 1
                 emoji = "🟢 BUY" if d["signal"] == "BUY" else "🔴 SELL" if d["signal"] == "SELL" else "🟡 HOLD"
                 out += f"{c}: ₦{d['price']:,.2f} ({d['change']:+.1f}%) - {emoji}\n"
         if found == 0:
-            out += "NGX prices unavailable right now (Yahoo + Stooq down).\nTry again in 5 mins or check Trove app.\n"
+            out += "NGX prices unavailable right now (Yahoo + Proxy + Stooq + Google down).\nTry again in 5 mins or check Trove app.\nCheck Render Logs for PROXY FAIL / GOOGLE FAIL.\n"
         out += "\nUse /signal MTNN or /signal JAIZBANK\nUse /ngxlist for ALL 27 Halal NGX stocks"
         send(chat_id, out)
     elif text == "/ngxlist":
