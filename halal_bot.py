@@ -14,6 +14,7 @@ ALERTS = {}
 TRACKS = {}
 PRICE_CACHE = {}
 IS_FALLBACK = set()
+PORTFOLIO = {}  # {chat_id: [{coin, qty, entry}]}
 
 HARAM_SET = {
     "GTCO", "ZENITHBANK", "UBA", "ACCESSCORP", "FIDELITYBK", "FCMB",
@@ -139,6 +140,35 @@ HALAL_COINS = {
     "ARADEL": "✅ HALAL - Aradel - Oil & Gas",
 }
 
+# Halal screening details for /check
+HALAL_CHECK_INFO = {
+    "MTNN": "Business: Telecom - Halal. Debt: Low, mostly operational. Interest income: Very low. Verdict: HALAL - Keep, re-check yearly.",
+    "JAIZBANK": "Business: Islamic Bank - No Riba by design. Uses Murabaha / Ijara. Verdict: HALAL - Only Islamic bank in NGX.",
+    "BUAFOODS": "Business: Food - Flour, sugar, pasta. Halal. Debt: Moderate, check annual report. Verdict: HALAL.",
+    "SEPLAT": "Business: Oil & Gas production - Halal (Spot). Avoid futures. Debt: Moderate. Verdict: HALAL - Spot only.",
+    "PRESCO": "Business: Palm oil plantation - Halal. Debt: Low. Verdict: HALAL.",
+    "OKOMUOIL": "Business: Palm oil - Halal. Debt: Low. Verdict: HALAL.",
+    "DANGCEM": "Business: Cement - Halal product, BUT company has interest-bearing debt >30% in some years. Verdict: DOUBTFUL - Scholars differ, check latest annual report debt ratio.",
+    "BUACEMENT": "Business: Cement - Halal product, BUT interest debt. Verdict: DOUBTFUL - Check debt ratio yearly.",
+    "NESTLE": "Business: Food - Halal. Debt: Low-Moderate. Verdict: HALAL.",
+    "DANGSUGAR": "Business: Sugar - Halal. Verdict: HALAL.",
+    "NASCON": "Business: Salt / Food - Halal. Verdict: HALAL.",
+    "TRANSCORP": "Business: Power + Hotels - Power is Halal, Hotels may have alcohol. Verdict: HALAL - But check hotel alcohol %.",
+    "TRANSCORPOWER": "Business: Power generation - Halal. Verdict: HALAL.",
+    "TOTAL": "Business: Energy - Halal Spot. Verdict: HALAL - Spot only, no futures.",
+    "CONOIL": "Business: Oil & Gas - Halal Spot. Verdict: HALAL.",
+    "ETERNA": "Business: Oil & Gas - Halal Spot. Verdict: HALAL.",
+    "BTC": "Business: Digital gold, no company, no interest. Verdict: HALAL - Most scholars allow.",
+    "ETH": "Business: Smart contract platform, no interest in base coin. Staking = DOUBTFUL, Spot = HALAL. Verdict: HALAL Spot only, do NOT stake.",
+    "GOLD": "Business: Physical gold. Verdict: HALAL - Best store of value, must be Spot, take possession.",
+    "AAPL": "Business: Phones/Computers - Halal. Has some interest income <5%. Debt low. Verdict: HALAL - Re-check yearly.",
+    "MSFT": "Business: Software - Halal. Interest income small. Verdict: HALAL.",
+    "NVDA": "Business: Chips - Halal. Verdict: HALAL.",
+    "GUINNESS": "Business: Alcohol - Haram product. Verdict: DOUBTFUL / HARAM - Avoid.",
+    "NB": "Business: Alcohol - Haram product. Verdict: DOUBTFUL / HARAM - Avoid.",
+    "AIICO": "Business: Insurance - Conventional insurance has Riba/Gharar. Scholars differ. Verdict: DOUBTFUL - Avoid if strict.",
+}
+
 NGX_STOCKS = {
     "DANGCEM": "Dangote Cement", "BUACEMENT": "BUA Cement", "BUAFOODS": "BUA Foods",
     "MTNN": "MTN Nigeria",
@@ -247,7 +277,6 @@ def get_google_ngx(symbol):
 # ===== REAL NGX CHANGE - KOBO 7D + 30D + YTD FALLBACK + STOCKANALYSIS API =====
 def get_ngx_7d_change(symbol):
     s = symbol.replace(".LG", "")
-    # 1. Kobo page: "7-day change of -0.06%" / "30-day change of -6.35%" / "year-to-date change of +55.77%"
     try:
         url = f"https://koboterminal.com/stocks/{s}"
         html = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=8).text
@@ -257,14 +286,12 @@ def get_ngx_7d_change(symbol):
             print("KOBO 7D OK", s, val)
             if val != 0:
                 return val
-            # 7D is 0, try 30D
             m30 = re.search(r'30-day change of\s*([+-]?[\d\.]+)%', html)
             if m30:
                 val30 = float(m30.group(1))
                 print("KOBO 30D OK (7D was 0)", s, val30)
                 if val30 != 0:
                     return val30
-            # 7D + 30D both 0, try YTD
             m_ytd = re.search(r'year-to-date change of\s*([+-]?[\d\.]+)%', html)
             if m_ytd:
                 val_ytd = float(m_ytd.group(1))
@@ -280,35 +307,26 @@ def get_ngx_7d_change(symbol):
             m30 = re.search(r'30-day.*?([+-]?[\d\.]+)%', html, re.DOTALL)
             if m30:
                 val30 = float(m30.group(1))
-                print("KOBO 30D OK2 (7D was 0)", s, val30)
                 if val30 != 0:
                     return val30
             m_ytd = re.search(r'year-to-date.*?([+-]?[\d\.]+)%', html, re.DOTALL)
             if m_ytd:
-                val_ytd = float(m_ytd.group(1))
-                print("KOBO YTD OK2 (7D+30D were 0)", s, val_ytd)
-                return val_ytd
+                return float(m_ytd.group(1))
             return val
-        # No 7D at all, try 30D directly
         m30_only = re.search(r'30-day change of\s*([+-]?[\d\.]+)%', html)
         if m30_only:
             val30 = float(m30_only.group(1))
-            print("KOBO 30D ONLY OK", s, val30)
             if val30 != 0:
                 return val30
             m_ytd_only = re.search(r'year-to-date change of\s*([+-]?[\d\.]+)%', html)
             if m_ytd_only:
                 return float(m_ytd_only.group(1))
             return val30
-        # No 7D / 30D, try YTD directly
         m_ytd_only2 = re.search(r'year-to-date change of\s*([+-]?[\d\.]+)%', html)
         if m_ytd_only2:
-            val_ytd = float(m_ytd_only2.group(1))
-            print("KOBO YTD ONLY OK", s, val_ytd)
-            return val_ytd
+            return float(m_ytd_only2.group(1))
     except Exception as e:
         print("KOBO 7D FAIL", s, e)
-    # 2. StockAnalysis API
     for ticker in [f"ngx:{s.lower()}", s.lower(), f"ngx-{s.lower()}"]:
         try:
             url = f"https://stockanalysis.com/api/symbol/s/{ticker}/history?range=1Y&period=Daily"
@@ -329,54 +347,18 @@ def get_ngx_7d_change(symbol):
                     week_ago = closes[7]
                     if week_ago and week_ago > 0:
                         chg = ((today - week_ago) / week_ago) * 100
-                        print("SA API 7D OK", s, ticker, chg)
                         if chg != 0:
                             return chg
                         if len(closes) >= 31:
                             month_ago = closes[30]
                             if month_ago and month_ago > 0:
                                 chg30 = ((today - month_ago) / month_ago) * 100
-                                print("SA API 30D OK (7D was 0)", s, chg30)
                                 if chg30 != 0:
                                     return chg30
                         return chg
-            if isinstance(data, list) and len(data) >= 8 and isinstance(data[0], list):
-                closes = [float(x[1]) for x in data]
-                today = closes[-1]
-                week_ago = closes[-8]
-                if week_ago > 0:
-                    return ((today - week_ago) / week_ago) * 100
         except Exception as e:
             print("SA API 7D FAIL", ticker, e)
             continue
-    # 3. StockAnalysis API type=chart
-    for ticker in [f"ngx:{s.lower()}", s.lower()]:
-        try:
-            url = f"https://stockanalysis.com/api/symbol/s/{ticker}/history?type=chart&range=1Y"
-            r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
-            if r.status_code != 200:
-                continue
-            j = r.json()
-            data = j.get("data", [])
-            if isinstance(data, list) and len(data) >= 8:
-                closes = [float(x[1]) for x in data if isinstance(x, list) and len(x) >= 2]
-                if len(closes) >= 8:
-                    today = closes[-1]
-                    week_ago = closes[-8]
-                    if week_ago > 0:
-                        chg = ((today - week_ago) / week_ago) * 100
-                        print("SA CHART 7D OK", s, chg)
-                        if chg != 0:
-                            return chg
-                        if len(closes) >= 31:
-                            month_ago = closes[-31]
-                            if month_ago > 0:
-                                chg30 = ((today - month_ago) / month_ago) * 100
-                                print("SA CHART 30D OK (7D was 0)", s, chg30)
-                                return chg30
-                        return chg
-        except Exception as e:
-            print("SA CHART FAIL", ticker, e)
     print("7D CHANGE NOT FOUND", s)
     return None
 
@@ -524,7 +506,6 @@ def get_signal_data(symbol):
                 chg7 = get_ngx_7d_change(YAHOO_MAP[s])
                 if chg7 is not None:
                     change = chg7
-                    print("NGX 7D/30D/YTD CHANGE USED", s, change)
                 else:
                     change = ((now - yesterday_close) / yesterday_close) * 100 if yesterday_close else 0
             else:
@@ -739,6 +720,90 @@ def get_gold_naira_text():
             f"🕐 Updated: {now_str} WAT\n"
             f"Use /goldnaira anytime")
 
+# ===== NEW 1: FULL NGX 27 - helper =====
+def get_full_ngx_text():
+    out = "🇳🇬 NGX - ALL 27 HALAL STOCKS (Trove):\n\n"
+    buys = []
+    sells = 0
+    for c in list(NGX_STOCKS.keys()):
+        d = get_signal_data(c)
+        if d:
+            emoji = "🟢 BUY" if d["signal"] == "BUY" else "🔴 SELL" if d["signal"] == "SELL" else "🟡 HOLD"
+            out += f"{c}: ₦{d['price']:,.2f} ({d['change']:+.2f}%) - {emoji}\n"
+            if d["signal"] == "BUY":
+                buys.append(d)
+            if d["signal"] == "SELL":
+                sells += 1
+    if buys:
+        best = max(buys, key=lambda x: x["change"])
+        out += f"\n⭐ BEST NGX TODAY: {best['coin']} ({best['change']:+.2f}%) - Entry ₦{best['price']:,.2f} SL ₦{best['sl']:,.2f} TP ₦{best['tp']:,.2f}"
+    else:
+        out += f"\n⚠️ No BUY today - {sells} SELL, rest HOLD. Best to WAIT."
+    out += "\n\nUse /signal MTNN for details"
+    return out
+
+# ===== NEW 2: PORTFOLIO =====
+def get_mybag_text(chat_id):
+    bag = PORTFOLIO.get(chat_id, [])
+    if not bag:
+        return "💼 Your bag is empty.\n\nAdd: /add MTNN 100 @ 796\nExample: You bought 100 MTNN at ₦796\nThen /mybag shows live profit."
+    total_in = 0
+    total_now = 0
+    total_fee = 0
+    lines = "💼 MY BAG - LIVE PROFIT:\n\n"
+    for item in bag:
+        coin = item["coin"]
+        qty = item["qty"]
+        entry = item["entry"]
+        d = get_signal_data(coin)
+        if not d:
+            lines += f"{coin}: Could not get price\n"
+            continue
+        now = d["price"]
+        invested = qty * entry
+        current = qty * now
+        profit = current - invested
+        is_ngx = coin in NGX_STOCKS
+        if is_ngx:
+            fee = current * 0.033  # Trove buy+sell
+            profit_after = profit - fee
+            unit = "₦"
+            lines += f"{coin}: {qty} x Entry {unit}{entry:,.2f} → Now {unit}{now:,.2f}\nInvested {unit}{invested:,.0f} | Now {unit}{current:,.0f}\nProfit: {unit}{profit:,.0f} | After Trove Fee: {unit}{profit_after:,.0f} {'🟢' if profit_after>0 else '🔴' if profit_after<0 else '🟡'}\n\n"
+            total_fee += fee
+        else:
+            profit_after = profit
+            lines += f"{coin}: {qty} x Entry ${entry:,.2f} → Now ${now:,.2f}\nProfit: ${profit:,.2f} {'🟢' if profit>0 else '🔴' if profit<0 else '🟡'}\n\n"
+        total_in += invested
+        total_now += current
+    total_profit = total_now - total_in - total_fee
+    unit_total = "₦" if any(x["coin"] in NGX_STOCKS for x in bag) else "$"
+    lines += f"TOTAL Invested: {unit_total}{total_in:,.0f}\nTOTAL Now: {unit_total}{total_now:,.0f}\nTOTAL Profit After Fees: {unit_total}{total_profit:,.0f} {'🟢 PROFIT' if total_profit>0 else '🔴 LOSS' if total_profit<0 else ''}"
+    return lines
+
+# ===== NEW 3: MORNING BRIEFING =====
+def get_morning_briefing():
+    tz = pytz.timezone('Africa/Lagos')
+    today = datetime.now(tz).strftime('%A %d %b')
+    # Top NGX BUY
+    best_ngx = None
+    for c in ["MTNN", "JAIZBANK", "BUAFOODS", "SEPLAT", "PRESCO", "DANGCEM", "NESTLE", "TRANSCORP"]:
+        d = get_signal_data(c)
+        if d and d["signal"] == "BUY":
+            if best_ngx is None or d["change"] > best_ngx["change"]:
+                best_ngx = d
+    ngx_line = f"⭐ TOP NGX BUY: {best_ngx['coin']} ₦{best_ngx['price']:,.2f} ({best_ngx['change']:+.2f}%) - SL ₦{best_ngx['sl']:,.2f} TP ₦{best_ngx['tp']:,.2f}" if best_ngx else "⚠️ No NGX BUY today - Market red, WAIT. Cash is a position."
+    # Top Crypto
+    best_crypto = None
+    for c in ["BTC", "ETH", "SOL", "LINK"]:
+        d = get_signal_data(c)
+        if d and d["signal"] == "BUY":
+            if best_crypto is None or d["change"] > best_crypto["change"]:
+                best_crypto = d
+    crypto_line = f"⭐ TOP CRYPTO: {best_crypto['coin']} ${best_crypto['price']:,.2f} ({best_crypto['change']:+.1f}%)" if best_crypto else "No Crypto BUY today."
+    gold_txt = get_gold_naira_text()
+    prayer_txt = get_prayer("Kano")
+    return f"☀️ GOOD MORNING - {today}\n\n{ngx_line}\n{crypto_line}\n\n{gold_txt}\n\n{prayer_txt}\n\nUse /ngx for all NGX, /mybag for your profit."
+
 def check_alerts():
     while True:
         try:
@@ -816,6 +881,32 @@ def daily_gold_loop():
 
 threading.Thread(target=daily_gold_loop, daemon=True).start()
 
+# ===== NEW 3b: MORNING BRIEFING LOOP - 8:30am =====
+def morning_briefing_loop():
+    sent_today = ""
+    while True:
+        try:
+            time.sleep(60)
+            tz = pytz.timezone('Africa/Lagos')
+            now = datetime.now(tz)
+            today = now.strftime('%Y-%m-%d')
+            # Only Mon-Fri, 8:30am
+            if now.weekday() < 5 and now.hour == 8 and now.minute == 30 and sent_today != today:
+                sent_today = today
+                try:
+                    text = get_morning_briefing()
+                    for cid in list(daily_users):
+                        try:
+                            send(cid, text)
+                        except:
+                            pass
+                except Exception as e:
+                    print("MORNING BRIEF FAIL", e)
+        except Exception as e:
+            print("MORNING LOOP FAIL", e)
+
+threading.Thread(target=morning_briefing_loop, daemon=True).start()
+
 def get_forex_naira_text():
     rate = get_usd_ngn_rate()
     out = "💱 FOREX IN NAIRA - 1 Unit = ?\n\n"
@@ -839,11 +930,29 @@ def get_forex_naira_text():
         out += "Could not get Forex Naira now"
     return out
 
+# ===== NEW 4: HALAL CHECK =====
+def get_halal_check_text(symbol):
+    s = symbol.upper()
+    if s in HARAM_SET:
+        return f"❌ {s} - HARAM\n{HARAM_REASON.get(s,'Riba / Gambling')}\n\nBot will NOT give signal. Choose Halal instead.\n\nThis is general info, not a fatwa. Ask a scholar."
+    base = HALAL_COINS.get(s, "")
+    detail = HALAL_CHECK_INFO.get(s, "")
+    if not base and not detail:
+        return f"❓ {s}: I don't have a ruling for this yet.\n\nHalal Rules (AAOIFI):\n1. Business must be Halal (no alcohol, gambling, pork, interest)\n2. Interest-bearing debt < 30% of market cap\n3. Interest income < 5% of revenue\n4. Cash + interest assets < 30%\n\nCheck its annual report or ask a scholar."
+    # Live price + signal for context
+    d = get_signal_data(s)
+    price_line = ""
+    if d:
+        unit = "₦" if s in NGX_STOCKS else "$"
+        price_line = f"\n\n📈 Live: {unit}{d['price']:,.2f} ({d['change']:+.2f}%) - {d['signal']}"
+    return f"🕌 HALAL CHECK - {s}\n\n{base}\n\n{detail}\n\nHalal Rules Used:\n• Debt < 30% of market cap\n• Interest income < 5% of revenue\n• Business is Halal{price_line}\n\nThis is general info, not a fatwa. Re-check yearly from annual report. Ask a scholar for your situation."
+
 def handle(text, chat_id):
     print("HANDLE:", text)
     text = text.strip()
     if text == "/start":
-        send(chat_id, "Assalamu Alaikum! Crypto + Gold + NGX Stocks - Halal Only, No Haram!\nSend /price BTC or /signal MTNN\n/market /ngx /ngxlist /top /track BTC /halal MTNN /prayer\nNEW: /ngx - Nigeria Stocks for Trove (Halal Only)\nNEW: /goldnaira - Gold price in Naira")
+        daily_users.add(chat_id)
+        send(chat_id, "Assalamu Alaikum! Crypto + Gold + NGX Stocks - Halal Only, No Haram!\nSend /price BTC or /signal MTNN\n/market /ngx /ngxlist /top /track BTC /halal MTNN /prayer\nNEW: /ngx = ALL 27 NGX | /mybag = Portfolio | /briefing = Morning Briefing | /check MTNN = Halal Check\nNEW: /goldnaira - Gold price in Naira")
     elif text.startswith("/price"):
         parts = text.split()
         coin = parts[1].upper() if len(parts) > 1 else "BTC"
@@ -947,8 +1056,14 @@ def handle(text, chat_id):
         city = parts[1] if len(parts) > 1 else "Kano"
         send(chat_id, get_prayer(city))
     elif text == "/halal list":
-        msg = "📋 ALL COINS - HALAL ONLY BOT:\n\n✅ HALAL:\nBTC ETH SOL XRP ADA LINK AVAX DOT LTC MATIC TRX XLM ATOM NEAR ALGO ARB OP SUI APT KAS HBAR VET FET RENDER INJ SEI TIA JUP PYTH\n\n⚠️ DOUBTFUL:\nUSDT USDC BNB DOGE SHIB PEPE WIF BONK FLOKI XMR ZEC LUNC LUNA\n\n❌ HARAM: Removed from bot - Bot will not show Haram.\n\nGOLD / STOCKS:\n✅ GOLD SILVER AAPL MSFT NVDA\n⚠️ TSLA AMZN GOOGL META NFLX OIL\n\nNGX HALAL: MTNN SEPLAT BUAFOODS JAIZBANK PRESCO\nNGX HARAM: Removed - No Riba Banks\n\nCheck one: /halal GOLD or /halal MTNN"
+        msg = "📋 ALL COINS - HALAL ONLY BOT:\n\n✅ HALAL:\nBTC ETH SOL XRP ADA LINK AVAX DOT LTC MATIC TRX XLM ATOM NEAR ALGO ARB OP SUI APT KAS HBAR VET FET RENDER INJ SEI TIA JUP PYTH\n\n⚠️ DOUBTFUL:\nUSDT USDC BNB DOGE SHIB PEPE WIF BONK FLOKI XMR ZEC LUNC LUNA\n\n❌ HARAM: Removed from bot - Bot will not show Haram.\n\nGOLD / STOCKS:\n✅ GOLD SILVER AAPL MSFT NVDA\n⚠️ TSLA AMZN GOOGL META NFLX OIL\n\nNGX HALAL: MTNN SEPLAT BUAFOODS JAIZBANK PRESCO\nNGX HARAM: Removed - No Riba Banks\n\nCheck one: /halal GOLD or /halal MTNN or /check MTNN"
         send(chat_id, msg)
+    elif text.startswith("/check"):
+        try:
+            coin = text.split()[1].upper()
+            send(chat_id, get_halal_check_text(coin))
+        except:
+            send(chat_id, "Use: /check MTNN or /check DANGCEM or /check BTC")
     elif text.startswith("/halal"):
         try:
             coin = text.split()[1].upper()
@@ -956,9 +1071,9 @@ def handle(text, chat_id):
                 send(chat_id, f"{coin}: ❌ HARAM - {HARAM_REASON.get(coin,'Riba / Gambling')}\nRemoved from bot. Choose Halal instead.\n\nThis is general info, not a fatwa. Ask a scholar for your situation.")
             else:
                 result = HALAL_COINS.get(coin, "❓ I don't have a ruling for this yet.")
-                send(chat_id, f"{coin}: {result}\n\nThis is general info, not a fatwa. Ask a scholar for your situation.")
+                send(chat_id, f"{coin}: {result}\n\nThis is general info, not a fatwa. Ask a scholar for your situation.\n\nFor full check: /check {coin}")
         except:
-            send(chat_id, "Use: /halal BTC or /halal MTNN")
+            send(chat_id, "Use: /halal BTC or /halal MTNN or /check MTNN")
     elif text == "/top":
         out = "🏆 TOP 5 SIGNALS + GOLD:\n\n"
         for c in ["BTC", "ETH", "SOL", "LINK", "XRP", "GOLD"]:
@@ -985,26 +1100,66 @@ def handle(text, chat_id):
                 out += f"{c}: {d['price']:,.4f} ({d['change']:+.2f}%)\n"
         out += "\nUse /price EURUSD or /signal EURUSD"
         send(chat_id, out)
+    # ===== NEW 1: /ngx = ALL 27, /ngx5 = TOP 5 =====
     elif text == "/ngx" or text == "/trove" or text == "/nigeria":
-        send(chat_id, "⏳ Loading NGX... please wait 10 sec...")
-        out = "🇳🇬 NGX - NIGERIA STOCKS (Trove) - HALAL ONLY:\n\n"
-        found = 0
+        send(chat_id, "⏳ Loading ALL 27 NGX... please wait 30 sec...")
+        send(chat_id, get_full_ngx_text())
+    elif text == "/ngx5":
+        send(chat_id, "⏳ Loading NGX Top 5... please wait 10 sec...")
+        out = "🇳🇬 NGX - TOP 5 (Trove) - HALAL ONLY:\n\n"
         for c in ["MTNN", "JAIZBANK", "BUAFOODS", "SEPLAT", "PRESCO"]:
             d = get_signal_data(c)
             if d:
-                found += 1
                 emoji = "🟢 BUY" if d["signal"] == "BUY" else "🔴 SELL" if d["signal"] == "SELL" else "🟡 HOLD"
                 out += f"{c}: ₦{d['price']:,.2f} ({d['change']:+.2f}%) - {emoji}\n"
-        if found == 0:
-            out += "NGX prices unavailable right now.\nTry again in 5 mins or check Trove app.\n"
-        out += "\nUse /signal MTNN or /signal JAIZBANK\nUse /ngxlist for ALL 27 Halal NGX stocks"
+        out += "\nUse /signal MTNN\nUse /ngx for ALL 27 Halal NGX stocks"
         send(chat_id, out)
     elif text == "/ngxlist":
         msg = "📋 ALL NGX STOCKS IN BOT - HALAL ONLY (27):\n\n" + ", ".join(list(NGX_STOCKS.keys()))
-        msg += "\n\nHaram banks REMOVED.\nCheck one: /signal MTNN"
+        msg += "\n\nHaram banks REMOVED.\nCheck one: /signal MTNN or /check MTNN"
         send(chat_id, msg)
+    # ===== NEW 2: PORTFOLIO =====
+    elif text.startswith("/add"):
+        try:
+            # /add MTNN 100 @ 796  OR  /add MTNN 100 796
+            parts = text.replace("@", " ").split()
+            coin = parts[1].upper()
+            qty = float(parts[2])
+            entry = float(parts[3])
+            if coin in HARAM_SET:
+                send(chat_id, f"❌ Cannot add {coin} - HARAM.")
+                return
+            PORTFOLIO.setdefault(chat_id, []).append({"coin": coin, "qty": qty, "entry": entry})
+            unit = "₦" if coin in NGX_STOCKS else "$"
+            send(chat_id, f"✅ Added to bag: {qty} x {coin} @ {unit}{entry:,.2f}\nTotal: {unit}{qty*entry:,.0f}\n\nCheck: /mybag")
+        except:
+            send(chat_id, "Use: /add MTNN 100 @ 796\nOr: /add BTC 0.01 @ 95000")
+    elif text == "/mybag" or text == "/bag" or text == "/portfolio":
+        send(chat_id, get_mybag_text(chat_id))
+    elif text.startswith("/remove"):
+        try:
+            coin = text.split()[1].upper()
+            bag = PORTFOLIO.get(chat_id, [])
+            new_bag = [x for x in bag if x["coin"] != coin]
+            PORTFOLIO[chat_id] = new_bag
+            send(chat_id, f"🗑️ Removed {coin} from bag.\nCheck: /mybag")
+        except:
+            send(chat_id, "Use: /remove MTNN")
+    elif text == "/clearbag" or text == "/clearportfolio":
+        PORTFOLIO[chat_id] = []
+        send(chat_id, "🗑️ Bag cleared.")
+    # ===== NEW 3: MORNING BRIEFING =====
+    elif text == "/briefing" or text == "/morning" or text == "/daily":
+        daily_users.add(chat_id)
+        send(chat_id, "⏳ Loading morning briefing...")
+        send(chat_id, get_morning_briefing())
+        send(chat_id, "✅ You are subscribed! I will send this auto every Mon-Fri 8:30am before NGX opens.")
+    elif text == "/unsubscribe" or text == "/stopdaily":
+        if chat_id in daily_users:
+            daily_users.remove(chat_id)
+        send(chat_id, "✅ Daily briefing stopped. Send /briefing to start again.")
     else:
-        send(chat_id, "Send /price BTC or /signal MTNN or /market or /ngx or /halal MTNN\nNEW: /ngx - Nigeria Stocks for Trove (Halal Only) | /goldnaira - Gold in Naira | /salah - Prayer times")
+        send(chat_id, "Send /price BTC or /signal MTNN or /market or /ngx or /halal MTNN\nNEW: /ngx = ALL 27 NGX | /mybag = Portfolio | /briefing = Morning 8:30am | /check MTNN = Halal Check\n/add MTNN 100 @ 796 to track your buy | /goldnaira | /salah")
 
 def listen():
     print("LISTEN STARTED")
