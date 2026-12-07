@@ -5,6 +5,7 @@ import time
 from flask import Flask
 from datetime import datetime
 import pytz
+
 daily_users = set()
 ALERTS = {}
 TRACKS = {}
@@ -73,33 +74,93 @@ HALAL_COINS = {
     "GOOGL": "⚠️ DOUBTFUL - Google - Has interest income, mixed",
     "META": "⚠️ DOUBTFUL - Meta/Facebook - Ads + interest, mixed",
     "NFLX": "⚠️ DOUBTFUL - Netflix - Entertainment, mixed content",
+    # --- NGX NIGERIA STOCKS ---
+    "DANGCEM": "⚠️ DOUBTFUL - Dangote Cement - Has interest debt, check yearly",
+    "BUACEMENT": "⚠️ DOUBTFUL - BUA Cement - Has interest debt",
+    "BUAFOODS": "✅ HALAL - BUA Foods - Food production",
+    "GTCO": "❌ HARAM - GTBank - Banking with interest (Riba)",
+    "ZENITHBANK": "❌ HARAM - Zenith Bank - Banking with interest",
+    "MTNN": "✅ HALAL - MTN Nigeria - Telecom",
+    "SEPLAT": "✅ HALAL - Seplat - Oil & Gas production, Spot only",
+    "UBA": "❌ HARAM - UBA Bank - Banking with interest",
+    "ACCESSCORP": "❌ HARAM - Access Bank - Banking with interest",
+    "NESTLE": "✅ HALAL - Nestle Nigeria - Food",
+    "DANGSUGAR": "✅ HALAL - Dangote Sugar - Food",
+    "NASCON": "✅ HALAL - Nascon - Salt / Food",
+    "JAIZBANK": "✅ HALAL - Jaiz Bank - Islamic Bank, No Riba",
+    "PRESCO": "✅ HALAL - Presco - Palm Oil",
+    "OKOMUOIL": "✅ HALAL - Okomu Oil - Palm Oil",
+    "TRANSCORP": "✅ HALAL - Transcorp - Power / Hotels",
+    "UNILEVER": "✅ HALAL - Unilever - Food / Home products",
+    "FLOURMILL": "✅ HALAL - Flour Mills - Food",
+    "GUINNESS": "⚠️ DOUBTFUL - Guinness - Alcohol production",
+    "NB": "⚠️ DOUBTFUL - Nigerian Breweries - Alcohol",
+    "TOTAL": "✅ HALAL - TotalEnergies - Energy, Spot only",
+    "CONOIL": "✅ HALAL - Conoil - Oil & Gas",
+    "ETERNA": "✅ HALAL - Eterna - Oil & Gas",
+    "FIDELITYBK": "❌ HARAM - Fidelity Bank - Banking with interest",
+    "FCMB": "❌ HARAM - FCMB - Banking with interest",
+    "STERLINGNG": "❌ HARAM - Sterling Bank - Banking with interest",
+    "WEMABANK": "❌ HARAM - Wema Bank - Banking with interest",
+    "TRANSCORPOWER": "✅ HALAL - Transcorp Power - Power",
+    "AIICO": "⚠️ DOUBTFUL - AIICO - Insurance, scholars differ",
+    "CUSTODIAN": "⚠️ DOUBTFUL - Custodian - Insurance, scholars differ",
+    "VITAFOAM": "✅ HALAL - Vitafoam - Mattress / Foam",
+    "CADBURY": "✅ HALAL - Cadbury - Food",
+    "CHAMPION": "⚠️ DOUBTFUL - Champion Breweries - Alcohol",
+    "JAPAULGOLD": "✅ HALAL - Japaul Gold - Mining",
+    "ARADEL": "✅ HALAL - Aradel - Oil & Gas",
 }
 
+NGX_STOCKS = {
+    "DANGCEM": "Dangote Cement", "BUACEMENT": "BUA Cement", "BUAFOODS": "BUA Foods",
+    "GTCO": "GTBank / GTCO", "ZENITHBANK": "Zenith Bank", "MTNN": "MTN Nigeria",
+    "SEPLAT": "Seplat Energy", "UBA": "UBA Bank", "ACCESSCORP": "Access Bank",
+    "NESTLE": "Nestle Nigeria", "UNILEVER": "Unilever Nigeria", "DANGSUGAR": "Dangote Sugar",
+    "NASCON": "Nascon Allied", "FLOURMILL": "Flour Mills", "GUINNESS": "Guinness Nigeria",
+    "NB": "Nigerian Breweries", "TOTAL": "TotalEnergies Nigeria", "CONOIL": "Conoil",
+    "ETERNA": "Eterna Oil", "FIDELITYBK": "Fidelity Bank", "FCMB": "FCMB Bank",
+    "STERLINGNG": "Sterling Bank", "WEMABANK": "Wema Bank", "JAIZBANK": "Jaiz Bank - Islamic Bank",
+    "TRANSCORP": "Transcorp", "TRANSCORPOWER": "Transcorp Power", "AIICO": "AIICO Insurance",
+    "CUSTODIAN": "Custodian Investment", "PRESCO": "Presco Palm Oil", "OKOMUOIL": "Okomu Oil",
+    "VITAFOAM": "Vitafoam", "CADBURY": "Cadbury Nigeria", "CHAMPION": "Champion Breweries",
+    "JAPAULGOLD": "Japaul Gold", "ARADEL": "Aradel Holdings",
+}
+
+# FIXED: YAHOO_MAP FIRST, then NGX
 YAHOO_MAP = {
-    "GOLD": "GC=F", "XAU": "GC=F",
-    "SILVER": "SI=F", "XAG": "SI=F",
-    "OIL": "CL=F",
+    "GOLD": "GC=F", "XAU": "GC=F", "SILVER": "SI=F", "XAG": "SI=F", "OIL": "CL=F",
     "AAPL": "AAPL", "MSFT": "MSFT", "NVDA": "NVDA", "TSLA": "TSLA",
     "AMZN": "AMZN", "GOOGL": "GOOGL", "META": "META", "NFLX": "NFLX",
-    "EURUSD": "EURUSD=X", "GBPUSD": "GBPUSD=X",
-    "USDJPY": "USDJPY=X", "AUDUSD": "AUDUSD=X",
-    "USDCAD": "USDCAD=X", "NZDUSD": "NZDUSD=X",
-    "USDCHF": "USDCHF=X", "EURGBP": "EURGBP=X",
-    "EURJPY": "EURJPY=X", "GBPJPY": "GBPJPY=X",
-    "AUDJPY": "AUDJPY=X", "CADJPY": "CADJPY=X",
-    "CHFJPY": "CHFJPY=X", "EURAUD": "EURAUD=X",
-    "GBPAUD": "GBPAUD=X", "EURCAD": "EURCAD=X",
-    "GBPCHF": "GBPCHF=X", "USDNGN": "USDNGN=X",
-    "EURNGN": "EURNGN=X", "GBPNGN": "GBPNGN=X",
+    "EURUSD": "EURUSD=X", "GBPUSD": "GBPUSD=X", "USDJPY": "USDJPY=X", "AUDUSD": "AUDUSD=X",
+    "USDCAD": "USDCAD=X", "NZDUSD": "NZDUSD=X", "USDCHF": "USDCHF=X", "EURGBP": "EURGBP=X",
+    "EURJPY": "EURJPY=X", "GBPJPY": "GBPJPY=X", "AUDJPY": "AUDJPY=X", "CADJPY": "CADJPY=X",
+    "CHFJPY": "CHFJPY=X", "EURAUD": "EURAUD=X", "GBPAUD": "GBPAUD=X", "EURCAD": "EURCAD=X",
+    "GBPCHF": "GBPCHF=X", "USDNGN": "USDNGN=X", "EURNGN": "EURNGN=X", "GBPNGN": "GBPNGN=X",
 }
+NGX_YAHOO = {
+    "DANGCEM": "DANGCEM.LG", "BUACEMENT": "BUACEMENT.LG", "BUAFOODS": "BUAFOODS.LG",
+    "GTCO": "GTCO.LG", "ZENITHBANK": "ZENITHBANK.LG", "MTNN": "MTNN.LG",
+    "SEPLAT": "SEPLAT.LG", "UBA": "UBA.LG", "ACCESSCORP": "ACCESSCORP.LG",
+    "NESTLE": "NESTLE.LG", "UNILEVER": "UNILEVER.LG", "DANGSUGAR": "DANGSUGAR.LG",
+    "NASCON": "NASCON.LG", "FLOURMILL": "FLOURMILL.LG", "GUINNESS": "GUINNESS.LG",
+    "NB": "NB.LG", "TOTAL": "TOTAL.LG", "CONOIL": "CONOIL.LG", "ETERNA": "ETERNA.LG",
+    "FIDELITYBK": "FIDELITYBK.LG", "FCMB": "FCMB.LG", "STERLINGNG": "STERLINGNG.LG",
+    "WEMABANK": "WEMABANK.LG", "JAIZBANK": "JAIZBANK.LG", "TRANSCORP": "TRANSCORP.LG",
+    "TRANSCORPOWER": "TRANSCORPOWER.LG", "AIICO": "AIICO.LG", "CUSTODIAN": "CUSTODIAN.LG",
+    "PRESCO": "PRESCO.LG", "OKOMUOIL": "OKOMUOIL.LG", "VITAFOAM": "VITAFOAM.LG",
+    "CADBURY": "CADBURY.LG", "CHAMPION": "CHAMPION.LG", "JAPAULGOLD": "JAPAULGOLD.LG",
+    "ARADEL": "ARADEL.LG",
+}
+YAHOO_MAP.update(NGX_YAHOO)
+
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 BASE = f"https://api.telegram.org/bot{BOT_TOKEN}"
-
 app = Flask(__name__)
 
 @app.route("/")
 def home():
-    return "HALAL BOT LIVE"
+    return "HALAL BOT LIVE - CRYPTO + NGX TROVE"
 
 def send(chat_id, text):
     try:
@@ -169,6 +230,59 @@ def get_signal_data(symbol):
     except:
         return None
 
+# ===== TROVE NGX HELPERS =====
+def is_ngx_open():
+    tz = pytz.timezone('Africa/Lagos')
+    now = datetime.now(tz)
+    if now.weekday() >= 5:
+        return False, "NGX CLOSED - Weekend. Opens Monday 9:30am"
+    mins = now.hour * 60 + now.minute
+    if mins < 570:
+        return False, "NGX NOT OPEN YET - Opens 9:30am today"
+    if mins > 870:
+        return False, "NGX CLOSED - Closed 2:30pm. Opens tomorrow 9:30am"
+    return True, "NGX OPEN"
+
+def get_trove_fee(amount_naira):
+    fee_one_way = amount_naira * 0.0165
+    fee_round = amount_naira * 0.033
+    return fee_one_way, fee_round
+
+def get_ngx_signal_text(symbol):
+    d = get_signal_data(symbol)
+    if not d:
+        return f"Could not get signal for {symbol}"
+    open_now, msg = is_ngx_open()
+    now = d["price"]; change = d["change"]; sl = d["sl"]; tp = d["tp"]
+    if d["signal"] == "BUY":
+        signal_text = "🟢 BUY - Small uptrend" if change <= 2 else "🟢 STRONG BUY MOMENTUM"
+        extra = "\nCopy SL/TP to Trove - NGX Spot only"
+    elif d["signal"] == "SELL":
+        signal_text = "🔴 SELL / WAIT - Falling"
+        extra = "\n⚠️ For Trove Spot: DON'T BUY NOW. Wait."
+    else:
+        signal_text = "🟡 HOLD / WAIT - Sideways"
+        extra = "\nWait for breakout, check again in 2h."
+    risk = abs(now - sl) * (10000 / now)
+    reward = abs(tp - now) * (10000 / now)
+    fee_one, fee_round = get_trove_fee(10000)
+    real_reward = reward - fee_round
+    prayer_now = is_prayer_time_now()
+    salah_note = f"\n🕌 SALAH MODE: {prayer_now} now - Pray first, trade after!" if prayer_now else ""
+    halal = HALAL_COINS.get(symbol, "")
+    return f"""{symbol} - {NGX_STOCKS.get(symbol,'')}: ₦{now:,.2f} (24h: {change:+.1f}%)
+SIGNAL: {signal_text}
+Halal: {halal}
+Market: {msg}
+Time limit: Good for today only - NGX closes 2:30pm
+
+Entry: ₦{now:,.2f}
+SL: ₦{sl:,.2f}
+TP: ₦{tp:,.2f}
+With ₦10,000: Risk ₦{risk:.0f} / Reward ₦{reward:.0f}
+💸 Trove Fee (Buy+Sell): ~₦{fee_round:.0f}
+✅ Real Profit After Fees: ~₦{real_reward:.0f}{salah_note}{extra}"""
+
 def get_signal(symbol):
     try:
         d = get_signal_data(symbol)
@@ -184,7 +298,6 @@ def get_signal(symbol):
         else:
             signal_text = "🟡 HOLD / WAIT - Sideways"
             extra = "\nRange Trade (Small) - Wait for breakout, check again in 2h."
-        amount = 10 / now if now < 1000 else 10 / now
         risk = abs(now - sl) * (10 / now)
         reward = abs(tp - now) * (10 / now)
         if d["coin"] in ["GOLD", "XAU"]:
@@ -233,7 +346,6 @@ def get_market():
     best_txt = f"\n\n⭐ BEST TODAY: {best['coin']} ({best['change']:+.1f}%) - Entry ${best['price']:,.2f} SL ${best['sl']:,.2f} TP ${best['tp']:,.2f}" if best else ""
     return f"📊 MARKET OVERVIEW:\n\n{lines}\n{verdict}{best_txt}"
 
-# ===== NEW: SALAH MODE =====
 def get_kano_prayer_dict():
     try:
         r = requests.get("https://api.aladhan.com/v1/timingsByCity?city=Kano&country=Nigeria&method=5", timeout=10)
@@ -267,7 +379,6 @@ def get_prayer(city="Kano"):
     except:
         return "Could not get prayer times. Try again."
 
-# ===== NEW: NAIRA GOLD PRICE =====
 def get_usd_ngn_rate():
     try:
         r = requests.get("https://open.er-api.com/v6/latest/USD", timeout=10).json()
@@ -280,6 +391,7 @@ def get_usd_ngn_rate():
             return round(official2 * 1.075)
         except:
             return 1480.0
+
 def get_gold_naira_text():
     gold = get_price_value("GOLD")
     rate = get_usd_ngn_rate()
@@ -287,7 +399,6 @@ def get_gold_naira_text():
         return "Gold price not available, try again"
     per_ounce = gold * rate
     per_gram = per_ounce / 31.1035
-    per_gram_24k = per_gram
     per_gram_22k = per_gram * 0.916
     per_gram_18k = per_gram * 0.75
     tz = pytz.timezone('Africa/Lagos')
@@ -296,7 +407,7 @@ def get_gold_naira_text():
             f"💵 GOLD USD: ${gold:,.2f} / oz\n"
             f"💱 USD/NGN: ₦{rate:,.0f}\n\n"
             f"🇳🇬 PER OUNCE: ₦{per_ounce:,.0f}\n"
-            f"⚖️ PER GRAM 24K: ₦{per_gram_24k:,.0f}\n"
+            f"⚖️ PER GRAM 24K: ₦{per_gram:,.0f}\n"
             f"⚖️ PER GRAM 22K: ₦{per_gram_22k:,.0f}\n"
             f"⚖️ PER GRAM 18K: ₦{per_gram_18k:,.0f}\n\n"
             f"📍 Kano Gold Shop Price (approx, before shop profit)\n"
@@ -307,7 +418,6 @@ def check_alerts():
     while True:
         try:
             time.sleep(60)
-            # SALAH MODE: Pause all alerts during prayer
             prayer_now = is_prayer_time_now()
             if prayer_now:
                 print(f"SALAH MODE PAUSED - {prayer_now}")
@@ -321,7 +431,8 @@ def check_alerts():
                             r = requests.get(f"https://api.coinbase.com/v2/prices/{coin}-USD/spot", timeout=10).json()
                             price = float(r["data"]["amount"])
                         if price and (abs(price - target) / target < 0.005 or (price >= target and target > 0)):
-                            send(chat_id, f"🚨 ALERT! {coin} hit ${price:,.2f} - Your target was ${target:,.2f}\nTime to check /signal {coin}")
+                            unit = "₦" if coin in NGX_STOCKS else "$"
+                            send(chat_id, f"🚨 ALERT! {coin} hit {unit}{price:,.2f} - Your target was {unit}{target:,.2f}\nTime to check /signal {coin}")
                             lst.remove((coin, target))
                     except:
                         pass
@@ -337,11 +448,12 @@ def check_alerts():
                         if price is None:
                             continue
                         if item["signal"] in ["BUY", "HOLD"]:
+                            unit = "₦" if coin in NGX_STOCKS else "$"
                             if price >= item["tp"]:
-                                send(chat_id, f"🎉 TP HIT! {coin} hit ${price:,.2f}\nYour TP was ${item['tp']:,.2f}\nTake profit now! Alhamdulillah profit!")
+                                send(chat_id, f"🎉 TP HIT! {coin} hit {unit}{price:,.2f}\nYour TP was {unit}{item['tp']:,.2f}\nTake profit now! Alhamdulillah profit!")
                                 lst.remove(item)
                             elif price <= item["sl"]:
-                                send(chat_id, f"⚠️ SL HIT! {coin} dropped to ${price:,.2f}\nYour SL was ${item['sl']:,.2f}\nExit to protect capital.")
+                                send(chat_id, f"⚠️ SL HIT! {coin} dropped to {unit}{price:,.2f}\nYour SL was {unit}{item['sl']:,.2f}\nExit to protect capital.")
                                 lst.remove(item)
                     except:
                         pass
@@ -349,6 +461,15 @@ def check_alerts():
             print("ALERT CHECK FAIL", e)
 
 threading.Thread(target=check_alerts, daemon=True).start()
+
+def get_forex_text():
+    out = "💱 FOREX:\n\n"
+    for c in ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "NZDUSD", "USDCHF", "USDNGN"]:
+        d = get_signal_data(c)
+        if d:
+            out += f"{c}: {d['price']:,.4f} ({d['change']:+.2f}%)\n"
+    return out
+
 def daily_gold_loop():
     sent_today = ""
     while True:
@@ -369,13 +490,6 @@ def daily_gold_loop():
             print("DAILY GOLD FAIL", e)
 
 threading.Thread(target=daily_gold_loop, daemon=True).start()
-def get_forex_text():
-    out = "💱 FOREX:\n\n"
-    for c in ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "NZDUSD", "USDCHF", "USDNGN"]:
-        d = get_signal_data(c)
-        if d:
-            out += f"{c}: {d['price']:,.4f} ({d['change']:+.2f}%)\n"
-    return out
 
 def get_forex_naira_text():
     rate = get_usd_ngn_rate()
@@ -399,29 +513,40 @@ def get_forex_naira_text():
     except:
         out += "Could not get Forex Naira now"
     return out
+
 def handle(text, chat_id):
     print("HANDLE:", text)
     text = text.strip()
     if text == "/start":
-        send(chat_id, "Assalamu Alaikum! Crypto + Gold + Stocks!\nSend /price BTC or /price GOLD or /price AAPL\n/signal GOLD /market /top /track BTC /halal AAPL /prayer\nNEW: /goldnaira - Gold price in Naira per gram\nNEW: /salah - Kano prayer times + Salah Mode")
+        send(chat_id, "Assalamu Alaikum! Crypto + Gold + NGX Stocks!\nSend /price BTC or /signal GTCO\n/market /ngx /ngxlist /top /track BTC /halal GTCO /prayer\nNEW: /ngx - Nigeria Stocks for Trove\nNEW: /goldnaira - Gold price in Naira")
     elif text.startswith("/price"):
         parts = text.split()
-        coin = parts[1] if len(parts) > 1 else "BTC"
-        p = get_price(coin)
-        if p:
-            send(chat_id, p)
+        coin = parts[1].upper() if len(parts) > 1 else "BTC"
+        if coin in NGX_STOCKS:
+            d = get_signal_data(coin)
+            if d:
+                send(chat_id, f"{coin} - {NGX_STOCKS[coin]}: ₦{d['price']:,.2f} ({d['change']:+.1f}%) - Use /signal {coin} for Trove")
+            else:
+                send(chat_id, f"Could not get price for {coin}")
         else:
-            send(chat_id, f"Could not get price for {coin}")
+            p = get_price(coin)
+            if p:
+                send(chat_id, p)
+            else:
+                send(chat_id, f"Could not get price for {coin}")
     elif text.startswith("/signal"):
         parts = text.split()
-        coin = parts[1] if len(parts) > 1 else "BTC"
-        send(chat_id, get_signal(coin))
+        coin = parts[1].upper() if len(parts) > 1 else "BTC"
+        if coin in NGX_STOCKS:
+            send(chat_id, get_ngx_signal_text(coin))
+        else:
+            send(chat_id, get_signal(coin))
     elif text == "/market":
         send(chat_id, get_market())
     elif text.startswith("/track"):
         try:
             parts = text.split()
-            coin = parts[1] if len(parts) > 1 else "BTC"
+            coin = parts[1].upper() if len(parts) > 1 else "BTC"
             d = get_signal_data(coin)
             if not d:
                 send(chat_id, "Could not get signal to track")
@@ -429,7 +554,8 @@ def handle(text, chat_id):
                 send(chat_id, f"{coin} is SELL/WAIT now. No need to track. Wait for BUY signal. Use /alert {coin} <price> to set price alert.")
             else:
                 TRACKS.setdefault(chat_id, []).append(d)
-                send(chat_id, f"✅ TRACKING {coin}:\nEntry: ${d['price']:,.2f}\nSL: ${d['sl']:,.2f}\nTP: ${d['tp']:,.2f}\n\nI will ping you when SL or TP hits.")
+                unit = "₦" if coin in NGX_STOCKS else "$"
+                send(chat_id, f"✅ TRACKING {coin}:\nEntry: {unit}{d['price']:,.2f}\nSL: {unit}{d['sl']:,.2f}\nTP: {unit}{d['tp']:,.2f}\n\nI will ping you when SL or TP hits.")
         except:
             send(chat_id, "Use: /track BTC")
     elif text == "/tracks":
@@ -439,7 +565,8 @@ def handle(text, chat_id):
         else:
             msg = "👀 Tracking:\n"
             for d in lst:
-                msg += f"{d['coin']} Entry ${d['price']:,.2f} SL ${d['sl']:,.2f} TP ${d['tp']:,.2f}\n"
+                unit = "₦" if d['coin'] in NGX_STOCKS else "$"
+                msg += f"{d['coin']} Entry {unit}{d['price']:,.2f} SL {unit}{d['sl']:,.2f} TP {unit}{d['tp']:,.2f}\n"
             send(chat_id, msg)
     elif text == "/cleartracks":
         TRACKS[chat_id] = []
@@ -458,9 +585,10 @@ def handle(text, chat_id):
             coin = parts[1].upper()
             target = float(parts[2])
             ALERTS.setdefault(chat_id, []).append((coin, target))
-            send(chat_id, f"✅ Alert set: I will ping you when {coin} hits ${target:,.2f}")
+            unit = "₦" if coin in NGX_STOCKS else "$"
+            send(chat_id, f"✅ Alert set: I will ping you when {coin} hits {unit}{target:,.2f}")
         except:
-            send(chat_id, "Use: /alert BTC 65000 or /alert GOLD 2600")
+            send(chat_id, "Use: /alert BTC 65000 or /alert GTCO 80")
     elif text == "/alerts":
         lst = ALERTS.get(chat_id, [])
         if not lst:
@@ -468,7 +596,8 @@ def handle(text, chat_id):
         else:
             msg = "🔔 Your alerts:\n"
             for c, t in lst:
-                msg += f"{c} at ${t}\n"
+                unit = "₦" if c in NGX_STOCKS else "$"
+                msg += f"{c} at {unit}{t}\n"
             send(chat_id, msg)
     elif text == "/clearalerts":
         ALERTS[chat_id] = []
@@ -483,7 +612,7 @@ def handle(text, chat_id):
         city = parts[1] if len(parts) > 1 else "Kano"
         send(chat_id, get_prayer(city))
     elif text == "/halal list":
-        msg = "📋 ALL COINS:\n\n✅ HALAL:\nBTC ETH SOL XRP ADA LINK AVAX DOT LTC MATIC TRX XLM ATOM NEAR ALGO ARB OP SUI APT KAS HBAR VET FET RENDER INJ SEI TIA JUP PYTH\n\n⚠️ DOUBTFUL:\nUSDT USDC BNB DOGE SHIB PEPE WIF BONK FLOKI XMR ZEC LUNC LUNA\n\n❌ HARAM:\nAAVE COMP MKR LDO CAKE RLB FUN WIN\n\nGOLD / STOCKS:\n✅ GOLD SILVER AAPL MSFT NVDA\n⚠️ TSLA AMZN GOOGL META NFLX OIL\n\nCheck one: /halal GOLD or /halal AAPL"
+        msg = "📋 ALL COINS:\n\n✅ HALAL:\nBTC ETH SOL XRP ADA LINK AVAX DOT LTC MATIC TRX XLM ATOM NEAR ALGO ARB OP SUI APT KAS HBAR VET FET RENDER INJ SEI TIA JUP PYTH\n\n⚠️ DOUBTFUL:\nUSDT USDC BNB DOGE SHIB PEPE WIF BONK FLOKI XMR ZEC LUNC LUNA\n\n❌ HARAM:\nAAVE COMP MKR LDO CAKE RLB FUN WIN\n\nGOLD / STOCKS:\n✅ GOLD SILVER AAPL MSFT NVDA\n⚠️ TSLA AMZN GOOGL META NFLX OIL\n\nNGX HALAL: MTNN SEPLAT BUAFOODS JAIZBANK PRESCO\nNGX HARAM: GTCO ZENITHBANK UBA ACCESSCORP\n\nCheck one: /halal GOLD or /halal GTCO"
         send(chat_id, msg)
     elif text.startswith("/halal"):
         try:
@@ -491,7 +620,7 @@ def handle(text, chat_id):
             result = HALAL_COINS.get(coin, "❓ I don't have a ruling for this yet.")
             send(chat_id, f"{coin}: {result}\n\nThis is general info, not a fatwa. Ask a scholar for your situation.")
         except:
-            send(chat_id, "Use: /halal BTC or /halal GOLD")
+            send(chat_id, "Use: /halal BTC or /halal GTCO")
     elif text == "/top":
         out = "🏆 TOP 5 SIGNALS + GOLD:\n\n"
         for c in ["BTC", "ETH", "SOL", "LINK", "XRP", "GOLD"]:
@@ -518,8 +647,21 @@ def handle(text, chat_id):
                 out += f"{c}: {d['price']:,.4f} ({d['change']:+.2f}%)\n"
         out += "\nUse /price EURUSD or /signal EURUSD"
         send(chat_id, out)
+    elif text == "/ngx" or text == "/trove" or text == "/nigeria":
+        out = "🇳🇬 NGX - NIGERIA STOCKS (Trove):\n\n"
+        for c in ["DANGCEM", "BUAFOODS", "MTNN", "GTCO", "ZENITHBANK", "SEPLAT", "UBA", "ACCESSCORP", "NESTLE", "JAIZBANK"]:
+            d = get_signal_data(c)
+            if d:
+                emoji = "🟢 BUY" if d["signal"] == "BUY" else "🔴 SELL" if d["signal"] == "SELL" else "🟡 HOLD"
+                out += f"{c}: ₦{d['price']:,.2f} ({d['change']:+.1f}%) - {emoji}\n"
+        out += "\nUse /signal GTCO or /signal MTNN\nUse /ngxlist for ALL 35 stocks"
+        send(chat_id, out)
+    elif text == "/ngxlist":
+        msg = "📋 ALL NGX STOCKS IN BOT:\n\n" + ", ".join(list(NGX_STOCKS.keys()))
+        msg += "\n\nCheck one: /signal DANGCEM"
+        send(chat_id, msg)
     else:
-        send(chat_id, "Send /price BTC or /price GOLD or /signal GOLD or /market or /stocks or /halal GOLD\nNEW: /goldnaira - Gold in Naira | /salah - Prayer times")
+        send(chat_id, "Send /price BTC or /signal GTCO or /market or /ngx or /halal GTCO\nNEW: /ngx - Nigeria Stocks for Trove | /goldnaira - Gold in Naira | /salah - Prayer times")
 
 def listen():
     print("LISTEN STARTED")
