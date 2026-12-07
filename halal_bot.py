@@ -168,24 +168,52 @@ def send(chat_id, text):
     except Exception as e:
         print("SEND FAIL", e)
 
-def get_yahoo_data(yahoo_symbol):
+def get_stooq_data(symbol):
+    # Stooq backup for NGX: DANGCEM -> dangcem.ng
     try:
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_symbol}?range=2d&interval=1d"
-        headers = {"User-Agent": "Mozilla/5.0"}
-        r = requests.get(url, headers=headers, timeout=10).json()
-        result = r["chart"]["result"][0]
-        closes = result["indicators"]["quote"][0]["close"]
-        closes = [c for c in closes if c is not None]
+        s = symbol.replace(".LG", "").lower() + ".ng"
+        url = f"https://stooq.com/q/d/l/?s={s}&i=d"
+        r = requests.get(url, timeout=10).text.strip().splitlines()
+        # Format: Date,Open,High,Low,Close,Volume
+        closes = []
+        for line in r[1:3]:  # last 2 days
+            parts = line.split(",")
+            if len(parts) >= 5:
+                closes.append(float(parts[4]))
         if len(closes) >= 2:
-            return closes[-1], closes[-2]
+            return closes[0], closes[1]
         elif len(closes) == 1:
             return closes[0], closes[0]
         return None, None
     except Exception as e:
-        print("YAHOO FAIL", e)
+        print("STOOQ FAIL", symbol, e)
         return None, None
 
-def get_price_value(symbol):
+def get_yahoo_data(yahoo_symbol):
+    # 1. Try Yahoo query1
+    for base in ["https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"]:
+        try:
+            url = f"{base}/v8/finance/chart/{yahoo_symbol}?range=5d&interval=1d"
+            headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+            r = requests.get(url, headers=headers, timeout=10).json()
+            result = r["chart"]["result"]
+            if not result:
+                print("YAHOO EMPTY", yahoo_symbol, r["chart"].get("error"))
+                continue
+            closes = result[0]["indicators"]["quote"][0]["close"]
+            closes = [c for c in closes if c is not None]
+            if len(closes) >= 2:
+                return closes[-1], closes[-2]
+            elif len(closes) == 1:
+                return closes[0], closes[0]
+        except Exception as e:
+            print("YAHOO FAIL", yahoo_symbol, e)
+            continue
+    # 2. If Yahoo fails and it's NGX, try Stooq backup
+    if yahoo_symbol.endswith(".LG"):
+        print("TRYING STOOQ FOR", yahoo_symbol)
+        return get_stooq_data(yahoo_symbol)
+    return None, Nonedef get_price_value(symbol):
     try:
         s = symbol.upper()
         if s in YAHOO_MAP:
