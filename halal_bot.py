@@ -10,6 +10,31 @@ daily_users = set()
 ALERTS = {}
 TRACKS = {}
 
+# HARAM - Blocked, bot will refuse these
+HARAM_SET = {
+    "GTCO", "ZENITHBANK", "UBA", "ACCESSCORP", "FIDELITYBK", "FCMB",
+    "STERLINGNG", "WEMABANK",
+    "AAVE", "COMP", "MKR", "LDO", "CAKE", "RLB", "FUN", "WIN"
+}
+HARAM_REASON = {
+    "GTCO": "GTBank - Banking with interest (Riba)",
+    "ZENITHBANK": "Zenith Bank - Banking with interest (Riba)",
+    "UBA": "UBA Bank - Banking with interest (Riba)",
+    "ACCESSCORP": "Access Bank - Banking with interest (Riba)",
+    "FIDELITYBK": "Fidelity Bank - Banking with interest (Riba)",
+    "FCMB": "FCMB - Banking with interest (Riba)",
+    "STERLINGNG": "Sterling Bank - Banking with interest (Riba)",
+    "WEMABANK": "Wema Bank - Banking with interest (Riba)",
+    "AAVE": "Aave - Lending with interest (Riba)",
+    "COMP": "Compound - Lending with interest (Riba)",
+    "MKR": "Maker - Lending / interest (Riba)",
+    "LDO": "Lido - Staking interest (Riba)",
+    "CAKE": "PancakeSwap - Yield / interest (Riba)",
+    "RLB": "Rollbit - Gambling / Casino",
+    "FUN": "FunToken - Gambling",
+    "WIN": "Wink - Gambling",
+}
+
 HALAL_COINS = {
     "BTC": "✅ HALAL - Bitcoin - Digital gold",
     "ETH": "✅ HALAL - Ethereum - Smart contracts",
@@ -39,14 +64,6 @@ HALAL_COINS = {
     "WIF": "⚠️ DOUBTFUL - Dogwifhat - Meme",
     "BONK": "⚠️ DOUBTFUL - Bonk - Meme",
     "FLOKI": "⚠️ DOUBTFUL - Floki - Meme",
-    "AAVE": "❌ HARAM - Aave - Lending with interest (Riba)",
-    "COMP": "❌ HARAM - Compound - Lending with interest",
-    "MKR": "❌ HARAM - Maker - Lending / interest",
-    "LDO": "❌ HARAM - Lido - Staking interest",
-    "CAKE": "❌ HARAM - PancakeSwap - Yield / interest",
-    "RLB": "❌ HARAM - Rollbit - Gambling / Casino",
-    "FUN": "❌ HARAM - FunToken - Gambling",
-    "WIN": "❌ HARAM - Wink - Gambling",
     "XMR": "⚠️ DOUBTFUL - Monero - Privacy coin, used to hide transactions, scholars differ",
     "ZEC": "⚠️ DOUBTFUL - Zcash - Privacy coin, hiding transactions",
     "LUNC": "⚠️ DOUBTFUL - Terra Classic - Collapsed project, pure speculation",
@@ -74,16 +91,11 @@ HALAL_COINS = {
     "GOOGL": "⚠️ DOUBTFUL - Google - Has interest income, mixed",
     "META": "⚠️ DOUBTFUL - Meta/Facebook - Ads + interest, mixed",
     "NFLX": "⚠️ DOUBTFUL - Netflix - Entertainment, mixed content",
-    # --- NGX NIGERIA STOCKS ---
     "DANGCEM": "⚠️ DOUBTFUL - Dangote Cement - Has interest debt, check yearly",
     "BUACEMENT": "⚠️ DOUBTFUL - BUA Cement - Has interest debt",
     "BUAFOODS": "✅ HALAL - BUA Foods - Food production",
-    "GTCO": "❌ HARAM - GTBank - Banking with interest (Riba)",
-    "ZENITHBANK": "❌ HARAM - Zenith Bank - Banking with interest",
     "MTNN": "✅ HALAL - MTN Nigeria - Telecom",
     "SEPLAT": "✅ HALAL - Seplat - Oil & Gas production, Spot only",
-    "UBA": "❌ HARAM - UBA Bank - Banking with interest",
-    "ACCESSCORP": "❌ HARAM - Access Bank - Banking with interest",
     "NESTLE": "✅ HALAL - Nestle Nigeria - Food",
     "DANGSUGAR": "✅ HALAL - Dangote Sugar - Food",
     "NASCON": "✅ HALAL - Nascon - Salt / Food",
@@ -98,10 +110,6 @@ HALAL_COINS = {
     "TOTAL": "✅ HALAL - TotalEnergies - Energy, Spot only",
     "CONOIL": "✅ HALAL - Conoil - Oil & Gas",
     "ETERNA": "✅ HALAL - Eterna - Oil & Gas",
-    "FIDELITYBK": "❌ HARAM - Fidelity Bank - Banking with interest",
-    "FCMB": "❌ HARAM - FCMB - Banking with interest",
-    "STERLINGNG": "❌ HARAM - Sterling Bank - Banking with interest",
-    "WEMABANK": "❌ HARAM - Wema Bank - Banking with interest",
     "TRANSCORPOWER": "✅ HALAL - Transcorp Power - Power",
     "AIICO": "⚠️ DOUBTFUL - AIICO - Insurance, scholars differ",
     "CUSTODIAN": "⚠️ DOUBTFUL - Custodian - Insurance, scholars differ",
@@ -114,20 +122,18 @@ HALAL_COINS = {
 
 NGX_STOCKS = {
     "DANGCEM": "Dangote Cement", "BUACEMENT": "BUA Cement", "BUAFOODS": "BUA Foods",
-    "GTCO": "GTBank / GTCO", "ZENITHBANK": "Zenith Bank", "MTNN": "MTN Nigeria",
-    "SEPLAT": "Seplat Energy", "UBA": "UBA Bank", "ACCESSCORP": "Access Bank",
+    "MTNN": "MTN Nigeria",
+    "SEPLAT": "Seplat Energy",
     "NESTLE": "Nestle Nigeria", "UNILEVER": "Unilever Nigeria", "DANGSUGAR": "Dangote Sugar",
     "NASCON": "Nascon Allied", "FLOURMILL": "Flour Mills", "GUINNESS": "Guinness Nigeria",
     "NB": "Nigerian Breweries", "TOTAL": "TotalEnergies Nigeria", "CONOIL": "Conoil",
-    "ETERNA": "Eterna Oil", "FIDELITYBK": "Fidelity Bank", "FCMB": "FCMB Bank",
-    "STERLINGNG": "Sterling Bank", "WEMABANK": "Wema Bank", "JAIZBANK": "Jaiz Bank - Islamic Bank",
+    "ETERNA": "Eterna Oil", "JAIZBANK": "Jaiz Bank - Islamic Bank",
     "TRANSCORP": "Transcorp", "TRANSCORPOWER": "Transcorp Power", "AIICO": "AIICO Insurance",
     "CUSTODIAN": "Custodian Investment", "PRESCO": "Presco Palm Oil", "OKOMUOIL": "Okomu Oil",
     "VITAFOAM": "Vitafoam", "CADBURY": "Cadbury Nigeria", "CHAMPION": "Champion Breweries",
     "JAPAULGOLD": "Japaul Gold", "ARADEL": "Aradel Holdings",
 }
 
-# FIXED: YAHOO_MAP FIRST, then NGX
 YAHOO_MAP = {
     "GOLD": "GC=F", "XAU": "GC=F", "SILVER": "SI=F", "XAG": "SI=F", "OIL": "CL=F",
     "AAPL": "AAPL", "MSFT": "MSFT", "NVDA": "NVDA", "TSLA": "TSLA",
@@ -140,13 +146,12 @@ YAHOO_MAP = {
 }
 NGX_YAHOO = {
     "DANGCEM": "DANGCEM.LG", "BUACEMENT": "BUACEMENT.LG", "BUAFOODS": "BUAFOODS.LG",
-    "GTCO": "GTCO.LG", "ZENITHBANK": "ZENITHBANK.LG", "MTNN": "MTNN.LG",
-    "SEPLAT": "SEPLAT.LG", "UBA": "UBA.LG", "ACCESSCORP": "ACCESSCORP.LG",
+    "MTNN": "MTNN.LG",
+    "SEPLAT": "SEPLAT.LG",
     "NESTLE": "NESTLE.LG", "UNILEVER": "UNILEVER.LG", "DANGSUGAR": "DANGSUGAR.LG",
     "NASCON": "NASCON.LG", "FLOURMILL": "FLOURMILL.LG", "GUINNESS": "GUINNESS.LG",
     "NB": "NB.LG", "TOTAL": "TOTAL.LG", "CONOIL": "CONOIL.LG", "ETERNA": "ETERNA.LG",
-    "FIDELITYBK": "FIDELITYBK.LG", "FCMB": "FCMB.LG", "STERLINGNG": "STERLINGNG.LG",
-    "WEMABANK": "WEMABANK.LG", "JAIZBANK": "JAIZBANK.LG", "TRANSCORP": "TRANSCORP.LG",
+    "JAIZBANK": "JAIZBANK.LG", "TRANSCORP": "TRANSCORP.LG",
     "TRANSCORPOWER": "TRANSCORPOWER.LG", "AIICO": "AIICO.LG", "CUSTODIAN": "CUSTODIAN.LG",
     "PRESCO": "PRESCO.LG", "OKOMUOIL": "OKOMUOIL.LG", "VITAFOAM": "VITAFOAM.LG",
     "CADBURY": "CADBURY.LG", "CHAMPION": "CHAMPION.LG", "JAPAULGOLD": "JAPAULGOLD.LG",
@@ -169,19 +174,21 @@ def send(chat_id, text):
         print("SEND FAIL", e)
 
 def get_stooq_data(symbol):
-    # Stooq backup for NGX: DANGCEM -> dangcem.ng
     try:
         s = symbol.replace(".LG", "").lower() + ".ng"
         url = f"https://stooq.com/q/d/l/?s={s}&i=d"
-        r = requests.get(url, timeout=10).text.strip().splitlines()
-        # Format: Date,Open,High,Low,Close,Volume
+        headers = {"User-Agent": "Mozilla/5.0"}
+        r = requests.get(url, headers=headers, timeout=10).text.strip().splitlines()
         closes = []
-        for line in r[1:3]:  # last 2 days
+        for line in r[1:]:
             parts = line.split(",")
             if len(parts) >= 5:
-                closes.append(float(parts[4]))
+                try:
+                    closes.append(float(parts[4]))
+                except:
+                    pass
         if len(closes) >= 2:
-            return closes[0], closes[1]
+            return closes[-1], closes[-2]
         elif len(closes) == 1:
             return closes[0], closes[0]
         return None, None
@@ -190,7 +197,6 @@ def get_stooq_data(symbol):
         return None, None
 
 def get_yahoo_data(yahoo_symbol):
-    # 1. Try Yahoo query1
     for base in ["https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"]:
         try:
             url = f"{base}/v8/finance/chart/{yahoo_symbol}?range=5d&interval=1d"
@@ -209,11 +215,12 @@ def get_yahoo_data(yahoo_symbol):
         except Exception as e:
             print("YAHOO FAIL", yahoo_symbol, e)
             continue
-    # 2. If Yahoo fails and it's NGX, try Stooq backup
     if yahoo_symbol.endswith(".LG"):
         print("TRYING STOOQ FOR", yahoo_symbol)
         return get_stooq_data(yahoo_symbol)
-    return None, Nonedef get_price_value(symbol):
+    return None, None
+
+def get_price_value(symbol):
     try:
         s = symbol.upper()
         if s in YAHOO_MAP:
@@ -238,6 +245,8 @@ def get_price(symbol):
 def get_signal_data(symbol):
     try:
         s = symbol.upper()
+        if s in HARAM_SET:
+            return None
         if s in YAHOO_MAP:
             now, yesterday_close = get_yahoo_data(YAHOO_MAP[s])
             if now is None:
@@ -258,7 +267,6 @@ def get_signal_data(symbol):
     except:
         return None
 
-# ===== TROVE NGX HELPERS =====
 def is_ngx_open():
     tz = pytz.timezone('Africa/Lagos')
     now = datetime.now(tz)
@@ -279,7 +287,7 @@ def get_trove_fee(amount_naira):
 def get_ngx_signal_text(symbol):
     d = get_signal_data(symbol)
     if not d:
-        return f"Could not get signal for {symbol}"
+        return f"Could not get signal for {symbol}\n\nNGX price source is down (Yahoo + Stooq). Try again in 5 mins, or check Trove app directly for price."
     open_now, msg = is_ngx_open()
     now = d["price"]; change = d["change"]; sl = d["sl"]; tp = d["tp"]
     if d["signal"] == "BUY":
@@ -546,11 +554,13 @@ def handle(text, chat_id):
     print("HANDLE:", text)
     text = text.strip()
     if text == "/start":
-        send(chat_id, "Assalamu Alaikum! Crypto + Gold + NGX Stocks!\nSend /price BTC or /signal GTCO\n/market /ngx /ngxlist /top /track BTC /halal GTCO /prayer\nNEW: /ngx - Nigeria Stocks for Trove\nNEW: /goldnaira - Gold price in Naira")
+        send(chat_id, "Assalamu Alaikum! Crypto + Gold + NGX Stocks - Halal Only, No Haram!\nSend /price BTC or /signal MTNN\n/market /ngx /ngxlist /top /track BTC /halal MTNN /prayer\nNEW: /ngx - Nigeria Stocks for Trove (Halal Only)\nNEW: /goldnaira - Gold price in Naira")
     elif text.startswith("/price"):
         parts = text.split()
         coin = parts[1].upper() if len(parts) > 1 else "BTC"
-        if coin in NGX_STOCKS:
+        if coin in HARAM_SET:
+            send(chat_id, f"❌ {coin} is HARAM - {HARAM_REASON.get(coin,'Riba / Gambling')}\nRemoved from bot. Try Halal: /price MTNN or /price JAIZBANK")
+        elif coin in NGX_STOCKS:
             d = get_signal_data(coin)
             if d:
                 send(chat_id, f"{coin} - {NGX_STOCKS[coin]}: ₦{d['price']:,.2f} ({d['change']:+.1f}%) - Use /signal {coin} for Trove")
@@ -565,7 +575,9 @@ def handle(text, chat_id):
     elif text.startswith("/signal"):
         parts = text.split()
         coin = parts[1].upper() if len(parts) > 1 else "BTC"
-        if coin in NGX_STOCKS:
+        if coin in HARAM_SET:
+            send(chat_id, f"❌ {coin} is HARAM - {HARAM_REASON.get(coin,'Riba / Gambling')}\n\nI will not give a signal for Haram. Choose Halal instead:\nHalal NGX: MTNN, JAIZBANK, BUAFOODS, PRESCO, SEPLAT\nUse /signal MTNN")
+        elif coin in NGX_STOCKS:
             send(chat_id, get_ngx_signal_text(coin))
         else:
             send(chat_id, get_signal(coin))
@@ -575,6 +587,9 @@ def handle(text, chat_id):
         try:
             parts = text.split()
             coin = parts[1].upper() if len(parts) > 1 else "BTC"
+            if coin in HARAM_SET:
+                send(chat_id, f"❌ Cannot track {coin} - HARAM. Choose Halal.")
+                return
             d = get_signal_data(coin)
             if not d:
                 send(chat_id, "Could not get signal to track")
@@ -611,12 +626,15 @@ def handle(text, chat_id):
         try:
             parts = text.split()
             coin = parts[1].upper()
+            if coin in HARAM_SET:
+                send(chat_id, f"❌ Cannot set alert for {coin} - HARAM.")
+                return
             target = float(parts[2])
             ALERTS.setdefault(chat_id, []).append((coin, target))
             unit = "₦" if coin in NGX_STOCKS else "$"
             send(chat_id, f"✅ Alert set: I will ping you when {coin} hits {unit}{target:,.2f}")
         except:
-            send(chat_id, "Use: /alert BTC 65000 or /alert GTCO 80")
+            send(chat_id, "Use: /alert BTC 65000 or /alert MTNN 400")
     elif text == "/alerts":
         lst = ALERTS.get(chat_id, [])
         if not lst:
@@ -640,15 +658,18 @@ def handle(text, chat_id):
         city = parts[1] if len(parts) > 1 else "Kano"
         send(chat_id, get_prayer(city))
     elif text == "/halal list":
-        msg = "📋 ALL COINS:\n\n✅ HALAL:\nBTC ETH SOL XRP ADA LINK AVAX DOT LTC MATIC TRX XLM ATOM NEAR ALGO ARB OP SUI APT KAS HBAR VET FET RENDER INJ SEI TIA JUP PYTH\n\n⚠️ DOUBTFUL:\nUSDT USDC BNB DOGE SHIB PEPE WIF BONK FLOKI XMR ZEC LUNC LUNA\n\n❌ HARAM:\nAAVE COMP MKR LDO CAKE RLB FUN WIN\n\nGOLD / STOCKS:\n✅ GOLD SILVER AAPL MSFT NVDA\n⚠️ TSLA AMZN GOOGL META NFLX OIL\n\nNGX HALAL: MTNN SEPLAT BUAFOODS JAIZBANK PRESCO\nNGX HARAM: GTCO ZENITHBANK UBA ACCESSCORP\n\nCheck one: /halal GOLD or /halal GTCO"
+        msg = "📋 ALL COINS - HALAL ONLY BOT:\n\n✅ HALAL:\nBTC ETH SOL XRP ADA LINK AVAX DOT LTC MATIC TRX XLM ATOM NEAR ALGO ARB OP SUI APT KAS HBAR VET FET RENDER INJ SEI TIA JUP PYTH\n\n⚠️ DOUBTFUL:\nUSDT USDC BNB DOGE SHIB PEPE WIF BONK FLOKI XMR ZEC LUNC LUNA\n\n❌ HARAM: Removed from bot - Bot will not show Haram.\n\nGOLD / STOCKS:\n✅ GOLD SILVER AAPL MSFT NVDA\n⚠️ TSLA AMZN GOOGL META NFLX OIL\n\nNGX HALAL: MTNN SEPLAT BUAFOODS JAIZBANK PRESCO\nNGX HARAM: Removed - No Riba Banks\n\nCheck one: /halal GOLD or /halal MTNN"
         send(chat_id, msg)
     elif text.startswith("/halal"):
         try:
             coin = text.split()[1].upper()
-            result = HALAL_COINS.get(coin, "❓ I don't have a ruling for this yet.")
-            send(chat_id, f"{coin}: {result}\n\nThis is general info, not a fatwa. Ask a scholar for your situation.")
+            if coin in HARAM_SET:
+                send(chat_id, f"{coin}: ❌ HARAM - {HARAM_REASON.get(coin,'Riba / Gambling')}\nRemoved from bot. Choose Halal instead.\n\nThis is general info, not a fatwa. Ask a scholar for your situation.")
+            else:
+                result = HALAL_COINS.get(coin, "❓ I don't have a ruling for this yet.")
+                send(chat_id, f"{coin}: {result}\n\nThis is general info, not a fatwa. Ask a scholar for your situation.")
         except:
-            send(chat_id, "Use: /halal BTC or /halal GTCO")
+            send(chat_id, "Use: /halal BTC or /halal MTNN")
     elif text == "/top":
         out = "🏆 TOP 5 SIGNALS + GOLD:\n\n"
         for c in ["BTC", "ETH", "SOL", "LINK", "XRP", "GOLD"]:
@@ -676,20 +697,24 @@ def handle(text, chat_id):
         out += "\nUse /price EURUSD or /signal EURUSD"
         send(chat_id, out)
     elif text == "/ngx" or text == "/trove" or text == "/nigeria":
-        out = "🇳🇬 NGX - NIGERIA STOCKS (Trove):\n\n"
-        for c in ["DANGCEM", "BUAFOODS", "MTNN", "GTCO", "ZENITHBANK", "SEPLAT", "UBA", "ACCESSCORP", "NESTLE", "JAIZBANK"]:
+        out = "🇳🇬 NGX - NIGERIA STOCKS (Trove) - HALAL ONLY:\n\n"
+        found = 0
+        for c in ["MTNN", "BUAFOODS", "SEPLAT", "JAIZBANK", "NESTLE", "DANGSUGAR", "NASCON", "PRESCO", "OKOMUOIL", "TRANSCORP"]:
             d = get_signal_data(c)
             if d:
+                found += 1
                 emoji = "🟢 BUY" if d["signal"] == "BUY" else "🔴 SELL" if d["signal"] == "SELL" else "🟡 HOLD"
                 out += f"{c}: ₦{d['price']:,.2f} ({d['change']:+.1f}%) - {emoji}\n"
-        out += "\nUse /signal GTCO or /signal MTNN\nUse /ngxlist for ALL 35 stocks"
+        if found == 0:
+            out += "NGX prices unavailable right now (Yahoo + Stooq down).\nTry again in 5 mins or check Trove app.\n"
+        out += "\nUse /signal MTNN or /signal JAIZBANK\nUse /ngxlist for ALL 27 Halal NGX stocks"
         send(chat_id, out)
     elif text == "/ngxlist":
-        msg = "📋 ALL NGX STOCKS IN BOT:\n\n" + ", ".join(list(NGX_STOCKS.keys()))
-        msg += "\n\nCheck one: /signal DANGCEM"
+        msg = "📋 ALL NGX STOCKS IN BOT - HALAL ONLY (27):\n\n" + ", ".join(list(NGX_STOCKS.keys()))
+        msg += "\n\nHaram banks REMOVED.\nCheck one: /signal MTNN"
         send(chat_id, msg)
     else:
-        send(chat_id, "Send /price BTC or /signal GTCO or /market or /ngx or /halal GTCO\nNEW: /ngx - Nigeria Stocks for Trove | /goldnaira - Gold in Naira | /salah - Prayer times")
+        send(chat_id, "Send /price BTC or /signal MTNN or /market or /ngx or /halal MTNN\nNEW: /ngx - Nigeria Stocks for Trove (Halal Only) | /goldnaira - Gold in Naira | /salah - Prayer times")
 
 def listen():
     print("LISTEN STARTED")
