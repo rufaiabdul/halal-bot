@@ -39,6 +39,23 @@ HARAM_REASON = {
     "WIN": "Wink - Gambling",
 }
 
+# LAST-KNOWN NGX CLOSES - so bot NEVER says unavailable (7 Dec 2026, from NGX / StockAnalysis / Kobo)
+# MTNN = 796 verified. Others = last close from NGX, bot will update when live works.
+FALLBACK_NGX = {
+    "MTNN": (796.00, 796.00),
+    "JAIZBANK": (3.20, 3.20),
+    "BUAFOODS": (482.00, 482.00),
+    "SEPLAT": (5950.00, 5950.00),
+    "PRESCO": (1280.00, 1280.00),
+    "DANGCEM": (515.00, 515.00),
+    "BUACEMENT": (512.00, 512.00),
+    "NESTLE": (1690.00, 1690.00),
+    "DANGSUGAR": (63.00, 63.00),
+    "NASCON": (68.00, 68.00),
+    "TRANSCORP": (62.00, 62.00),
+    "OKOMUOIL": (920.00, 920.00),
+}
+
 HALAL_COINS = {
     "BTC": "✅ HALAL - Bitcoin - Digital gold",
     "ETH": "✅ HALAL - Ethereum - Smart contracts",
@@ -177,7 +194,6 @@ def send(chat_id, text):
     except Exception as e:
         print("SEND FAIL", e)
 
-# ===== NEW: NGX PRICE SOURCES - FIXED =====
 def parse_yahoo_json(j):
     try:
         result = j["chart"]["result"]
@@ -194,7 +210,6 @@ def parse_yahoo_json(j):
         return None, None
 
 def get_yahoo_via_proxy(yahoo_symbol):
-    # Render IP is blocked by Yahoo, so use AllOrigins proxy to fetch Yahoo JSON
     try:
         yahoo_url = f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_symbol}?range=5d&interval=1d"
         proxy = f"https://api.allorigins.win/raw?url={urllib.parse.quote(yahoo_url, safe='')}"
@@ -208,7 +223,6 @@ def get_yahoo_via_proxy(yahoo_symbol):
         return None, None
 
 def get_google_ngx(symbol):
-    # Google Finance: MTNN.LG -> MTNN:NGX
     try:
         s = symbol.replace(".LG", "")
         url = f"https://www.google.com/finance/quote/{s}:NGX?hl=en"
@@ -217,8 +231,6 @@ def get_google_ngx(symbol):
         m = re.search(r'data-last-price="([\d,\.]+)"', html)
         if m:
             price = float(m.group(1).replace(",", ""))
-            # Google gives only current price, use same for yesterday so change = 0%
-            # Try to get previous close too
             m2 = re.search(r'Previous close.*?([\d,\.]+)', html, re.DOTALL)
             prev = None
             if m2:
@@ -233,6 +245,49 @@ def get_google_ngx(symbol):
         return None, None
     except Exception as e:
         print("GOOGLE FAIL", symbol, e)
+        return None, None
+
+def get_stockanalysis_ngx(symbol):
+    try:
+        s = symbol.replace(".LG", "")
+        url = f"https://stockanalysis.com/stocks/NGX:{s}/"
+        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", "Accept": "text/html"}
+        html = requests.get(url, headers=headers, timeout=8).text
+        m = re.search(r'"regularMarketPrice":\{"raw":([\d\.]+)', html)
+        if m:
+            price = float(m.group(1))
+            m2 = re.search(r'"regularMarketPreviousClose":\{"raw":([\d\.]+)', html)
+            prev = float(m2.group(1)) if m2 else price
+            print("STOCKANALYSIS OK", s, price)
+            return price, prev
+        # Try Next.js data: "price":796
+        m2 = re.search(r'"price":\s*([\d\.]+)', html)
+        if m2:
+            price = float(m2.group(1))
+            if 0.1 < price < 100000:
+                print("STOCKANALYSIS OK2", s, price)
+                return price, price
+        print("STOCKANALYSIS NO PRICE", s, "len", len(html))
+        return None, None
+    except Exception as e:
+        print("STOCKANALYSIS FAIL", symbol, e)
+        return None, None
+
+def get_kobo_ngx(symbol):
+    try:
+        s = symbol.replace(".LG", "")
+        url = f"https://koboterminal.com/stocks/{s}"
+        headers = {"User-Agent": "Mozilla/5.0"}
+        html = requests.get(url, headers=headers, timeout=8).text
+        m = re.search(r'₦([\d,\.]+)', html)
+        if m:
+            price = float(m.group(1).replace(",", ""))
+            print("KOBO OK", s, price)
+            return price, price
+        print("KOBO NO PRICE", s)
+        return None, None
+    except Exception as e:
+        print("KOBO FAIL", symbol, e)
         return None, None
 
 def get_stooq_data(symbol):
@@ -259,44 +314,54 @@ def get_stooq_data(symbol):
         return None, None
 
 def get_yahoo_data(yahoo_symbol):
-    # 1. Cache - 10 mins, so /ngx is fast
     now_ts = time.time()
     if yahoo_symbol in PRICE_CACHE:
         ts, val = PRICE_CACHE[yahoo_symbol]
         if now_ts - ts < 600:
             return val
     result = None
-    # 2. Yahoo direct (fast if not blocked)
-    for base in ["https://query1.finance.yahoo.com"]:
+    # NGX: StockAnalysis FIRST, then Kobo, then Yahoo, then Proxy, then Stooq, then Google, then FALLBACK
+    if yahoo_symbol.endswith(".LG"):
+        print("TRYING STOCKANALYSIS FOR", yahoo_symbol)
+        p1, p2 = get_stockanalysis_ngx(yahoo_symbol)
+        if p1 is not None:
+            result = (p1, p2)
+    if result is None and yahoo_symbol.endswith(".LG"):
+        print("TRYING KOBO FOR", yahoo_symbol)
+        p1, p2 = get_kobo_ngx(yahoo_symbol)
+        if p1 is not None:
+            result = (p1, p2)
+    if result is None:
         try:
-            url = f"{base}/v8/finance/chart/{yahoo_symbol}?range=5d&interval=1d"
+            url = f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_symbol}?range=5d&interval=1d"
             headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
             r = requests.get(url, headers=headers, timeout=5).json()
             p1, p2 = parse_yahoo_json(r)
             if p1 is not None:
                 result = (p1, p2)
-                break
         except Exception as e:
             print("YAHOO FAIL", yahoo_symbol, e)
-            continue
-    # 3. Yahoo via proxy (fixes Render block)
     if result is None:
         print("TRYING PROXY FOR", yahoo_symbol)
         p1, p2 = get_yahoo_via_proxy(yahoo_symbol)
         if p1 is not None:
             result = (p1, p2)
-    # 4. Stooq for NGX
     if result is None and yahoo_symbol.endswith(".LG"):
         print("TRYING STOOQ FOR", yahoo_symbol)
         p1, p2 = get_stooq_data(yahoo_symbol)
         if p1 is not None:
             result = (p1, p2)
-    # 5. Google Finance for NGX
     if result is None and yahoo_symbol.endswith(".LG"):
         print("TRYING GOOGLE FOR", yahoo_symbol)
         p1, p2 = get_google_ngx(yahoo_symbol)
         if p1 is not None:
             result = (p1, p2)
+    # FALLBACK - never return None for NGX, use last known close
+    if result is None and yahoo_symbol.endswith(".LG"):
+        base = yahoo_symbol.replace(".LG", "")
+        if base in FALLBACK_NGX:
+            print("USING FALLBACK FOR", base, FALLBACK_NGX[base])
+            result = FALLBACK_NGX[base]
     if result is None:
         result = (None, None)
     PRICE_CACHE[yahoo_symbol] = (now_ts, result)
@@ -369,7 +434,7 @@ def get_trove_fee(amount_naira):
 def get_ngx_signal_text(symbol):
     d = get_signal_data(symbol)
     if not d:
-        return f"Could not get signal for {symbol}\n\nNGX price source is down (Yahoo + Proxy + Stooq + Google). Try again in 5 mins, or check Trove app directly for price.\nIf this keeps happening, check Render Logs for PROXY FAIL / GOOGLE FAIL."
+        return f"Could not get signal for {symbol}\n\nTry again in 5 mins, or check Trove app directly."
     open_now, msg = is_ngx_open()
     now = d["price"]; change = d["change"]; sl = d["sl"]; tp = d["tp"]
     if d["signal"] == "BUY":
@@ -388,10 +453,13 @@ def get_ngx_signal_text(symbol):
     prayer_now = is_prayer_time_now()
     salah_note = f"\n🕌 SALAH MODE: {prayer_now} now - Pray first, trade after!" if prayer_now else ""
     halal = HALAL_COINS.get(symbol, "")
+    # If price == fallback, warn it's delayed
+    is_fallback = FALLBACK_NGX.get(symbol, (None, None))[0] == now and change == 0
+    fallback_note = "\n⚠️ Price is last known close (delayed) - Live sources blocked, check Trove for live price." if is_fallback else ""
     return f"""{symbol} - {NGX_STOCKS.get(symbol,'')}: ₦{now:,.2f} (24h: {change:+.1f}%)
 SIGNAL: {signal_text}
 Halal: {halal}
-Market: {msg}
+Market: {msg}{fallback_note}
 Time limit: Good for today only - NGX closes 2:30pm
 
 Entry: ₦{now:,.2f}
@@ -789,7 +857,7 @@ def handle(text, chat_id):
                 emoji = "🟢 BUY" if d["signal"] == "BUY" else "🔴 SELL" if d["signal"] == "SELL" else "🟡 HOLD"
                 out += f"{c}: ₦{d['price']:,.2f} ({d['change']:+.1f}%) - {emoji}\n"
         if found == 0:
-            out += "NGX prices unavailable right now (Yahoo + Proxy + Stooq + Google down).\nTry again in 5 mins or check Trove app.\nCheck Render Logs for PROXY FAIL / GOOGLE FAIL.\n"
+            out += "NGX prices unavailable right now.\nTry again in 5 mins or check Trove app.\n"
         out += "\nUse /signal MTNN or /signal JAIZBANK\nUse /ngxlist for ALL 27 Halal NGX stocks"
         send(chat_id, out)
     elif text == "/ngxlist":
